@@ -13,11 +13,13 @@ const NAV_ITEM_CLASS =
 /**
  * Fixed mobile/tablet bottom navigation — matches the redesigned reference
  * layout exactly: Home | My Listings | (raised) Post | Messages | Profile.
- * "My Listings" and "Messages" are anchor-scoped sections inside the real
- * `/account` page (see `id="my-listings"` / `id="enquiries"` there) rather
- * than invented standalone routes — no dedicated `/my-listings` or
- * `/messages` page exists, and this app deliberately doesn't build fake
- * routes just to give five icons five distinct-looking destinations.
+ * "My Listings" is its own dedicated route as of Phase 3B-1 (`/my-listings`
+ * — see `src/app/my-listings/page.tsx`), split out of `/account` as the
+ * foundation for a future dedicated Messages page to sit alongside.
+ * "Messages" still points at the anchor-scoped Enquiries section inside
+ * `/account` (`id="enquiries"`) for now — real messaging is Phase 3B-2, not
+ * yet built, so this app isn't inventing a `/messages` route ahead of the
+ * feature actually existing.
  *
  * The previous "Menu" slot (opening the hamburger Sheet) was dropped from
  * this bar entirely — the header's own hamburger trigger (always visible,
@@ -57,7 +59,7 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
   }
 
   function handleMyListings() {
-    requireAuth(isAuthenticated, () => router.push("/account#my-listings"));
+    requireAuth(isAuthenticated, () => router.push("/my-listings"));
   }
 
   function handleMessages() {

@@ -252,7 +252,7 @@ export function HeaderShell({
                 type="button"
                 onClick={() =>
                   closeMenuThen(() =>
-                    requireAuth(isAuthenticated, () => router.push("/account#my-listings")),
+                    requireAuth(isAuthenticated, () => router.push("/my-listings")),
                   )
                 }
                 className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}

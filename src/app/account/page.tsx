@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { ProfileForm } from "@/components/account/profile-form";
@@ -8,9 +7,7 @@ import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Container } from "@/components/layout/container";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
-import { ArchiveListingButton } from "@/components/listings/archive-listing-button";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -18,23 +15,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { formatPriceRecord } from "@/lib/listings/format";
-import { getEnquiriesForOwner, getListingsByOwner } from "@/lib/listings/queries";
-import type { ListingStatus } from "@/lib/listings/types";
+import { getEnquiriesForOwner } from "@/lib/listings/queries";
 import { getProfile } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
-import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Account",
-};
-
-const STATUS_BADGE_VARIANT: Record<ListingStatus, "default" | "secondary" | "destructive"> = {
-  draft: "secondary",
-  pending: "secondary",
-  published: "default",
-  rejected: "destructive",
-  archived: "secondary",
 };
 
 export default async function AccountPage() {
@@ -45,17 +31,12 @@ export default async function AccountPage() {
 
   const identifier = user.email ?? user.phone ?? "Unknown";
 
-  // Phase 3A: these three reads don't depend on each other, so they used
-  // to pay for three sequential round trips to Supabase for no reason —
-  // now fired concurrently via Promise.all. Error-handling semantics are
-  // otherwise unchanged: a `getListingsByOwner` failure still propagates
-  // and fails the page (My Listings is core account content, not
-  // optional), while a profile/enquiries lookup failure is still caught
-  // inline and degrades independently to its own empty state, exactly as
-  // before — only *when* each request fires changed, not what happens on
-  // failure.
-  const [myListings, profile, enquiries] = await Promise.all([
-    getListingsByOwner(user.id),
+  // Phase 3A: fired concurrently via Promise.all rather than two sequential
+  // round trips. (Phase 3B-1: My Listings — and its own getListingsByOwner
+  // read — moved to the dedicated /my-listings route, so this page no
+  // longer fetches or renders it at all; fetching it here unused would be
+  // exactly the kind of wasted round trip Phase 3A was fixing.)
+  const [profile, enquiries] = await Promise.all([
     getProfile(user.id).catch((error: unknown): Awaited<ReturnType<typeof getProfile>> => {
       console.error("AccountPage: failed to load profile", error);
       return null;
@@ -93,53 +74,6 @@ export default async function AccountPage() {
               </div>
               <ProfileForm initialDisplayName={profile?.displayName ?? null} />
               <SignOutButton variant="outline" className="w-full" />
-            </CardContent>
-          </Card>
-
-          <Card id="my-listings" className="scroll-mt-20">
-            <CardHeader>
-              <CardTitle className="text-xl">My Listings</CardTitle>
-              <CardDescription>Land you&apos;ve listed on AgriLand.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {myListings.length === 0 ? (
-                <>
-                  <p className="text-sm text-muted-foreground">
-                    You haven&apos;t listed any land yet.
-                  </p>
-                  <Link
-                    href="/list-your-land"
-                    className={cn(buttonVariants({ variant: "default" }), "w-full")}
-                  >
-                    List Your Land
-                  </Link>
-                </>
-              ) : (
-                myListings.map((listing) => (
-                  <div
-                    key={listing.id}
-                    className="flex items-center gap-2 rounded-lg border border-border/80 px-3 py-2.5"
-                  >
-                    <Link
-                      href={`/listings/view/${listing.id}`}
-                      className="flex min-w-0 flex-1 flex-col transition-colors hover:text-primary"
-                    >
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {listing.title}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {formatPriceRecord(listing)}
-                      </span>
-                    </Link>
-                    <Badge variant={STATUS_BADGE_VARIANT[listing.status]} className="shrink-0">
-                      {listing.status}
-                    </Badge>
-                    {listing.status !== "archived" && (
-                      <ArchiveListingButton listingId={listing.id} />
-                    )}
-                  </div>
-                ))
-              )}
             </CardContent>
           </Card>
 
