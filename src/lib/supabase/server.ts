@@ -2,10 +2,12 @@ import { cookies } from "next/headers";
 import { createServerClient } from "@supabase/ssr";
 
 import { getSupabaseEnv } from "@/lib/env";
+import type { Database } from "@/lib/supabase/database.types";
 
 /**
- * Supabase client for use in Server Components, Server Actions, and Route Handlers.
- * No database tables exist yet — this only establishes the connection boundary.
+ * Supabase client for use in Server Components, Server Actions, and Route
+ * Handlers. Typed against `Database` (see `database.types.ts`) so
+ * `listings`/`listing_images` reads and writes are checked at compile time.
  *
  * `setAll` is wrapped in try/catch because Server Components cannot write
  * cookies. That's fine as long as session refresh also happens elsewhere
@@ -14,9 +16,9 @@ import { getSupabaseEnv } from "@/lib/env";
  */
 export async function createClient() {
   const cookieStore = await cookies();
-  const { url, anonKey } = getSupabaseEnv();
+  const { url, publishableKey } = getSupabaseEnv();
 
-  return createServerClient(url, anonKey, {
+  return createServerClient<Database>(url, publishableKey, {
     cookies: {
       getAll() {
         return cookieStore.getAll();

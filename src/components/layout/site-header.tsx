@@ -1,23 +1,22 @@
-import { Sprout } from "lucide-react";
+import { HeaderShell } from "@/components/layout/header-shell";
+import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
+import { getAuthUser } from "@/lib/supabase/auth";
 
-import { Badge } from "@/components/ui/badge";
-import { Container } from "@/components/layout/container";
-import { siteConfig } from "@/config/site";
+/**
+ * Renders the persistent app chrome that depends on auth state: the
+ * desktop/mobile header and the mobile-only bottom navigation. Kept
+ * together so every page gets both from one import, and `getAuthUser()`
+ * (already `cache()`-memoized) is only requested once per request either
+ * way.
+ */
+export async function SiteHeader() {
+  const user = await getAuthUser();
+  const isAuthenticated = Boolean(user);
 
-export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-border/80 bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/80">
-      <Container className="flex h-16 items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Sprout className="size-4" aria-hidden="true" />
-          </span>
-          <span className="text-lg font-semibold tracking-tight text-foreground">
-            {siteConfig.name}
-          </span>
-        </div>
-        <Badge variant="secondary">Coming soon</Badge>
-      </Container>
-    </header>
+    <>
+      <HeaderShell isAuthenticated={isAuthenticated} />
+      <MobileBottomNav isAuthenticated={isAuthenticated} />
+    </>
   );
 }

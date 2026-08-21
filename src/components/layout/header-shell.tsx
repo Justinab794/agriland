@@ -1,0 +1,245 @@
+"use client";
+
+import { Heart, Menu, Sprout, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+import { useAuthModal } from "@/components/auth/auth-modal-provider";
+import { SignOutButton } from "@/components/auth/sign-out-button";
+import { AgriLandLogo } from "@/components/brand/agriland-logo";
+import { Container } from "@/components/layout/container";
+import { useMobileMenu } from "@/components/layout/mobile-menu-provider";
+import { ListYourLandCta } from "@/components/listings/list-your-land-cta";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { useRequireAuth } from "@/hooks/use-require-auth";
+import { cn } from "@/lib/utils";
+
+const NAV_LINKS = [
+  { label: "Buy Land", href: "/listings?dealType=sale" },
+  { label: "Rent Land", href: "/listings?dealType=rent" },
+  { label: "Lease Land", href: "/listings?dealType=lease" },
+];
+
+const DESKTOP_NAV_LINK_CLASS =
+  "rounded-lg px-3 py-2 text-sm font-medium text-foreground/80 outline-none transition-colors hover:bg-muted hover:text-foreground active:bg-muted/80 focus-visible:ring-2 focus-visible:ring-ring/50";
+
+const MOBILE_MENU_ID = "mobile-nav-menu";
+
+const MOBILE_NAV_LINK_CLASS =
+  "rounded-lg px-3 py-3 text-base font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
+
+export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
+  const [scrolled, setScrolled] = useState(false);
+  // Shared with the mobile bottom nav's "Menu" button, so both open the
+  // exact same Sheet instance instead of each owning a separate one.
+  const { open: menuOpen, setOpen: setMenuOpen } = useMobileMenu();
+  const { openAuthModal } = useAuthModal();
+  const requireAuth = useRequireAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    function handleScroll() {
+      setScrolled(window.scrollY > 8);
+    }
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
+
+  function closeMenuThen(action: () => void) {
+    setMenuOpen(false);
+    action();
+  }
+
+  return (
+    <header
+      className={cn(
+        "sticky top-0 z-40 bg-background/95 backdrop-blur-sm transition-shadow duration-200 supports-backdrop-filter:bg-background/80",
+        scrolled ? "border-b border-border shadow-sm" : "border-b border-transparent",
+      )}
+    >
+      <Container className="flex h-20 items-center justify-between gap-4">
+        <Link
+          href="/"
+          className="flex shrink-0 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          <AgriLandLogo />
+        </Link>
+
+        {/* Desktop navigation — unchanged structure, only List Your Land gets a stronger CTA treatment */}
+        <nav className="hidden items-center gap-1 md:flex">
+          {NAV_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className={DESKTOP_NAV_LINK_CLASS}>
+              {link.label}
+            </Link>
+          ))}
+          <ListYourLandCta
+            isAuthenticated={isAuthenticated}
+            variant="ghost"
+            size="sm"
+            className="ml-2 gap-1.5 border border-primary/40 font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 hover:text-primary active:scale-[0.98]"
+          >
+            <Sprout className="size-4" aria-hidden="true" />
+            List Your Land
+          </ListYourLandCta>
+        </nav>
+
+        {/* Desktop auth controls */}
+        <div className="hidden shrink-0 items-center gap-2 md:flex">
+          {isAuthenticated ? (
+            <>
+              <Link
+                href="/saved"
+                aria-label="Saved properties"
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "gap-1.5")}
+              >
+                <Heart className="size-4" aria-hidden="true" />
+                Saved
+              </Link>
+              <Link
+                href="/account"
+                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+              >
+                Account
+              </Link>
+              <SignOutButton variant="outline" size="sm" />
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" size="sm" onClick={() => openAuthModal({ mode: "login" })}>
+                Log in
+              </Button>
+              <Button size="sm" onClick={() => openAuthModal({ mode: "signup" })}>
+                Sign up
+              </Button>
+            </>
+          )}
+        </div>
+
+        {/* Mobile/tablet: hamburger trigger + slide-out menu.
+            Uses Sheet.Trigger (not a hand-rolled onClick) so Base UI's
+            outside-press-to-close logic knows this button IS the trigger —
+            without that registration, clicking it to close while open races
+            against the dialog's own outside-click handling and can appear
+            to "not work". */}
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                className="size-11 shrink-0 touch-manipulation md:hidden"
+                aria-label={menuOpen ? "Close menu" : "Open menu"}
+                aria-controls={MOBILE_MENU_ID}
+              />
+            }
+          >
+            <span className="relative flex size-5 items-center justify-center">
+              <Menu
+                className={cn(
+                  "absolute size-5 transition-all duration-200",
+                  menuOpen ? "rotate-90 opacity-0" : "rotate-0 opacity-100",
+                )}
+                aria-hidden="true"
+              />
+              <X
+                className={cn(
+                  "absolute size-5 transition-all duration-200",
+                  menuOpen ? "rotate-0 opacity-100" : "-rotate-90 opacity-0",
+                )}
+                aria-hidden="true"
+              />
+            </span>
+          </SheetTrigger>
+
+          <SheetContent
+            id={MOBILE_MENU_ID}
+            side="right"
+            className="flex w-full max-w-xs flex-col gap-0 p-0"
+          >
+            <SheetHeader className="border-b border-border/80 p-4">
+              <SheetTitle className="flex items-center">
+                <AgriLandLogo markClassName="size-8" wordmarkClassName="text-lg" />
+              </SheetTitle>
+            </SheetHeader>
+
+            <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => setMenuOpen(false)}
+                  className={MOBILE_NAV_LINK_CLASS}
+                >
+                  {link.label}
+                </Link>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() =>
+                    requireAuth(
+                      isAuthenticated,
+                      () => router.push("/list-your-land"),
+                      undefined,
+                      "/list-your-land",
+                    ),
+                  )
+                }
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2 rounded-lg bg-primary/5 text-left font-semibold text-primary hover:bg-primary/10",
+                )}
+              >
+                <Sprout className="size-4 shrink-0" aria-hidden="true" />
+                List Your Land
+              </button>
+            </nav>
+
+            <Separator />
+
+            <div className="flex flex-col gap-2 p-3">
+              {isAuthenticated ? (
+                <>
+                  <Link
+                    href="/account"
+                    onClick={() => setMenuOpen(false)}
+                    className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                  >
+                    Account
+                  </Link>
+                  <SignOutButton variant="ghost" className="w-full" onClick={() => setMenuOpen(false)} />
+                </>
+              ) : (
+                <>
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => closeMenuThen(() => openAuthModal({ mode: "login" }))}
+                  >
+                    Log in
+                  </Button>
+                  <Button
+                    className="w-full"
+                    onClick={() => closeMenuThen(() => openAuthModal({ mode: "signup" }))}
+                  >
+                    Sign up
+                  </Button>
+                </>
+              )}
+            </div>
+          </SheetContent>
+        </Sheet>
+      </Container>
+    </header>
+  );
+}
