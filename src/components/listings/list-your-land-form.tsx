@@ -32,7 +32,7 @@ import {
 } from "@/lib/listings/action-state";
 import { createListingAction } from "@/lib/listings/actions";
 import { DEAL_TYPE_LABEL, LAND_TYPE_LABEL, PRICE_UNIT_LABEL } from "@/lib/listings/format";
-import type { DealType, PriceUnit } from "@/lib/listings/types";
+import type { DealType, PriceUnit, UploadedListingImageInput } from "@/lib/listings/types";
 import {
   DEAL_TYPES,
   isValidImageFile,
@@ -45,6 +45,10 @@ import {
   MIN_TITLE_LENGTH,
   PRICE_UNITS,
 } from "@/lib/listings/validation";
+import {
+  deleteListingImageObjectFromBrowser,
+  uploadListingImageFromBrowser,
+} from "@/lib/supabase/storage-client";
 import { cn } from "@/lib/utils";
 
 const RENT_LEASE_UNITS: PriceUnit[] = PRICE_UNITS.filter((unit) => unit !== "total");
@@ -55,19 +59,109 @@ const RENT_LEASE_UNITS: PriceUnit[] = PRICE_UNITS.filter((unit) => unit !== "tot
  * which is simpler and safer than trying to manually clear every field
  * (including the file input) after a successful submission.
  */
-export function ListYourLandForm() {
+export function ListYourLandForm({ ownerId }: { ownerId: string }) {
   const [formInstance, setFormInstance] = useState(0);
   return (
     <ListYourLandFormFields
       key={formInstance}
+      ownerId={ownerId}
       onListAnother={() => setFormInstance((n) => n + 1)}
     />
   );
 }
 
-function ListYourLandFormFields({ onListAnother }: { onListAnother: () => void }) {
+function ListYourLandFormFields({
+  ownerId,
+  onListAnother,
+}: {
+  ownerId: string;
+  onListAnother: () => void;
+}) {
+  // "uploading" / "creating" only exists to give SubmitButton a more
+  // accurate pendingText than a single generic label across the whole
+  // upload-then-create sequence below — useFormStatus()'s own `pending`
+  // (which SubmitButton also reads) already spans this entire duration
+  // correctly, since the form's action is this whole async function, not
+  // just the final createListingAction call.
+  const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "creating">("idle");
+
+  /**
+   * The form's actual `action`. Not `createListingAction` itself — this
+   * wrapper runs client-side first (uploading every selected photo
+   * directly to Supabase Storage, bypassing the Server Action's request
+   * body entirely — see storage-client.ts) and only then calls the real
+   * Server Action with a rebuilt FormData containing plain text/JSON, no
+   * `File` objects. Fixes the production "Body exceeded 1 MB limit" error:
+   * previously every image's raw bytes had to fit inside the Server
+   * Action's request body.
+   */
+  async function handleCreateListing(
+    prevState: CreateListingActionState,
+    formData: FormData,
+  ): Promise<CreateListingActionState> {
+    const imageFiles = formData
+      .getAll("images")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+
+    if (imageFiles.length > MAX_IMAGES) {
+      return { status: "error", message: `You can upload up to ${MAX_IMAGES} photos.` };
+    }
+
+    // Minted here, not by the database: each image's Storage path needs a
+    // listing id before the listing row exists. The Server Action inserts
+    // the row with this exact id (see createListingAction) so the two
+    // stay consistent.
+    const listingId = crypto.randomUUID();
+    const uploaded: UploadedListingImageInput[] = [];
+
+    if (imageFiles.length > 0) {
+      setUploadPhase("uploading");
+      for (const [index, file] of imageFiles.entries()) {
+        try {
+          const result = await uploadListingImageFromBrowser(ownerId, listingId, index, file);
+          uploaded.push({ path: result.path, url: result.publicUrl });
+        } catch (error) {
+          console.error("List Your Land: image upload failed", error);
+          // Clean up whatever uploaded successfully earlier in *this*
+          // attempt only — nothing from a previous listing or another
+          // user is ever touched (each path is scoped to this listingId).
+          await Promise.all(uploaded.map((image) => deleteListingImageObjectFromBrowser(image.path)));
+          setUploadPhase("idle");
+          return {
+            status: "error",
+            message: "One of your photos failed to upload. Please try again.",
+          };
+        }
+      }
+    }
+
+    setUploadPhase("creating");
+    const submission = new FormData();
+    for (const key of [
+      "title",
+      "description",
+      "dealType",
+      "landType",
+      "state",
+      "district",
+      "village",
+      "locality",
+      "acreage",
+      "price",
+      "priceUnit",
+    ]) {
+      submission.set(key, String(formData.get(key) ?? ""));
+    }
+    submission.set("listingId", listingId);
+    submission.set("uploadedImages", JSON.stringify(uploaded));
+
+    const result = await createListingAction(prevState, submission);
+    setUploadPhase("idle");
+    return result;
+  }
+
   const [state, formAction] = useActionState<CreateListingActionState, FormData>(
-    createListingAction,
+    handleCreateListing,
     initialCreateListingActionState,
   );
 
@@ -424,7 +518,11 @@ function ListYourLandFormFields({ onListAnother }: { onListAnother: () => void }
         </CardContent>
       </Card>
 
-      <SubmitButton size="lg" className="w-full gap-2" pendingText="Publishing…">
+      <SubmitButton
+        size="lg"
+        className="w-full gap-2"
+        pendingText={uploadPhase === "uploading" ? "Uploading photos…" : "Publishing…"}
+      >
         Publish Listing
       </SubmitButton>
     </form>

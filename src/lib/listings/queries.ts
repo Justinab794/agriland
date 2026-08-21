@@ -191,6 +191,7 @@ function mapListingImageRow(row: ListingImageRow): ListingImageRecord {
 
 function toInsertRow(input: NewListingInput): ListingInsertRow {
   return {
+    ...(input.id ? { id: input.id } : {}),
     owner_id: input.ownerId,
     title: input.title,
     description: input.description,
@@ -375,7 +376,7 @@ export async function addListingImage(
   return mapListingImageRow(data);
 }
 
-/** Creates a listing. `input.ownerId` must match the caller's `auth.uid()` — RLS rejects it otherwise. */
+/** Creates a listing. `input.ownerId` must match the caller's `auth.uid()` — RLS rejects it otherwise. `input.id`, if given, is used as-is instead of the column's `gen_random_uuid()` default (see `NewListingInput`). */
 export async function createListing(input: NewListingInput): Promise<ListingRecord> {
   const supabase = await createClient();
   const { data, error } = await supabase

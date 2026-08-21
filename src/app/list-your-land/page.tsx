@@ -36,7 +36,7 @@ export default async function ListYourLandPage() {
               property goes live as soon as you publish.
             </p>
           </div>
-          <ListYourLandForm />
+          <ListYourLandForm ownerId={user.id} />
         </Container>
       </main>
       <SiteFooter />

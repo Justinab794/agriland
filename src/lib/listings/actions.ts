@@ -3,26 +3,44 @@
 import { isUserSuspended } from "@/lib/admin/queries";
 import type { CreateListingActionState } from "@/lib/listings/action-state";
 import { addListingImage, archiveListing, createListing, getListingById } from "@/lib/listings/queries";
+import type { UploadedListingImageInput } from "@/lib/listings/types";
 import {
-  ALLOWED_IMAGE_MIME_TYPES,
   isValidAcreage,
   isValidDealType,
   isValidDescription,
-  isValidImageFile,
   isValidLandType,
   isValidPrice,
   isValidPriceUnit,
   isValidTitle,
-  MAX_IMAGE_SIZE_BYTES,
   MAX_IMAGES,
   MIN_DESCRIPTION_LENGTH,
   MIN_TITLE_LENGTH,
 } from "@/lib/listings/validation";
-import { deleteListingImageObject, uploadListingImage } from "@/lib/supabase/storage";
+import { deleteListingImageObject } from "@/lib/supabase/storage";
 import { getAuthUser } from "@/lib/supabase/auth";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function errorState(message: string): CreateListingActionState {
   return { status: "error", message };
+}
+
+/**
+ * Rejects the submission, first cleaning up every image the browser already
+ * uploaded to Storage before this action ran. Photos are uploaded
+ * client-side *before* any of this action's own validation (suspension
+ * check, field checks, etc.) runs — so every rejection from here on must
+ * clean up, not just a `createListing()` DB failure, or a rejected
+ * submission (e.g. a suspended user, or a tampered field) would silently
+ * leave orphaned photos in Storage with nothing in the database pointing
+ * at them.
+ */
+async function rejectWithCleanup(
+  message: string,
+  images: UploadedListingImageInput[],
+): Promise<CreateListingActionState> {
+  await Promise.all(images.map((image) => deleteListingImageObject(image.path)));
+  return errorState(message);
 }
 
 function readString(formData: FormData, key: string): string {
@@ -31,12 +49,63 @@ function readString(formData: FormData, key: string): string {
 }
 
 /**
+ * Parses and validates the `uploadedImages` field: a JSON array of
+ * `{ path, url }` pairs for images the browser has *already* uploaded
+ * directly to Supabase Storage (see `src/lib/supabase/storage-client.ts`)
+ * before this action ever ran. Returns `null` (never throws) on anything
+ * malformed, so the caller can return one consistent error message rather
+ * than letting a `JSON.parse` exception surface as an unrelated 500.
+ *
+ * Every path is required to start with `${ownerId}/` — not itself a
+ * security boundary (RLS on `storage.objects` already prevented this user
+ * from uploading anywhere else), but cheap data-integrity hygiene against a
+ * stale/mismatched path slipping through, now that this action trusts
+ * client-submitted path strings instead of inspecting real `File` bytes.
+ */
+function parseUploadedImages(formData: FormData, ownerId: string): UploadedListingImageInput[] | null {
+  const raw = readString(formData, "uploadedImages");
+  if (!raw) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length > MAX_IMAGES) return null;
+
+  const result: UploadedListingImageInput[] = [];
+  for (const entry of parsed) {
+    if (
+      typeof entry !== "object" ||
+      entry === null ||
+      typeof (entry as { path?: unknown }).path !== "string" ||
+      typeof (entry as { url?: unknown }).url !== "string"
+    ) {
+      return null;
+    }
+    const { path, url } = entry as { path: string; url: string };
+    if (!path.startsWith(`${ownerId}/`) || !url) return null;
+    result.push({ path, url });
+  }
+  return result;
+}
+
+/**
  * Creates a real Supabase listing (Phase 2B). Runs entirely server-side so
  * `owner_id` always comes from the authenticated session — never from a
  * client-submitted field — and RLS (see supabase/migrations/) is the actual
- * enforcement, not just this validation. Images are uploaded to Storage and
- * registered in `listing_images` after the listing row exists, since each
- * image's path is scoped by the listing's id.
+ * enforcement, not just this validation.
+ *
+ * Images are uploaded to Storage *before* this action ever runs (directly
+ * from the browser — see `list-your-land-form.tsx` /
+ * `storage-client.ts`), specifically so their bytes never pass through
+ * this Server Action's request body: Next.js's default 1 MB Server Action
+ * body limit was being hit by real photo uploads in production. This
+ * action only ever receives the resulting `{ path, url }` pairs — plain
+ * strings — plus a client-generated `listingId`, which it uses as the
+ * listing row's primary key so it matches the id already baked into each
+ * image's Storage path.
  */
 export async function createListingAction(
   _prevState: CreateListingActionState,
@@ -46,10 +115,24 @@ export async function createListingAction(
   if (!user) {
     return errorState("You must be signed in to list your land.");
   }
-  if (await isUserSuspended(user.id)) {
-    return errorState("Your account is currently suspended from creating new listings.");
+
+  // Parsed before any other check: every rejection from this point on must
+  // clean up whatever the browser already uploaded to Storage (see
+  // rejectWithCleanup) — the images arrive already-uploaded, ahead of the
+  // rest of this action's own validation, not after it.
+  const uploadedImages = parseUploadedImages(formData, user.id);
+  if (uploadedImages === null) {
+    return errorState("Something went wrong with your photos. Please try again.");
   }
 
+  if (await isUserSuspended(user.id)) {
+    return rejectWithCleanup(
+      "Your account is currently suspended from creating new listings.",
+      uploadedImages,
+    );
+  }
+
+  const listingId = readString(formData, "listingId");
   const title = readString(formData, "title");
   const description = readString(formData, "description");
   const dealType = readString(formData, "dealType");
@@ -62,29 +145,38 @@ export async function createListingAction(
   const price = Number(readString(formData, "price"));
   const rawPriceUnit = readString(formData, "priceUnit");
 
+  if (!UUID_PATTERN.test(listingId)) {
+    return rejectWithCleanup(
+      "Something went wrong preparing your listing. Please try again.",
+      uploadedImages,
+    );
+  }
   if (!isValidTitle(title)) {
-    return errorState(`Title must be at least ${MIN_TITLE_LENGTH} characters.`);
+    return rejectWithCleanup(`Title must be at least ${MIN_TITLE_LENGTH} characters.`, uploadedImages);
   }
   if (!isValidDescription(description)) {
-    return errorState(`Description must be at least ${MIN_DESCRIPTION_LENGTH} characters.`);
+    return rejectWithCleanup(
+      `Description must be at least ${MIN_DESCRIPTION_LENGTH} characters.`,
+      uploadedImages,
+    );
   }
   if (!isValidDealType(dealType)) {
-    return errorState("Select a valid deal type.");
+    return rejectWithCleanup("Select a valid deal type.", uploadedImages);
   }
   if (!isValidLandType(landType)) {
-    return errorState("Select a valid land type.");
+    return rejectWithCleanup("Select a valid land type.", uploadedImages);
   }
   if (!state) {
-    return errorState("State is required.");
+    return rejectWithCleanup("State is required.", uploadedImages);
   }
   if (!district) {
-    return errorState("District is required.");
+    return rejectWithCleanup("District is required.", uploadedImages);
   }
   if (!isValidAcreage(acreage)) {
-    return errorState("Enter a valid land size in acres.");
+    return rejectWithCleanup("Enter a valid land size in acres.", uploadedImages);
   }
   if (!isValidPrice(price)) {
-    return errorState("Enter a valid price.");
+    return rejectWithCleanup("Enter a valid price.", uploadedImages);
   }
 
   // A sale is always a single total price; rent/lease chooses among the
@@ -92,27 +184,13 @@ export async function createListingAction(
   // set an inconsistent unit for a sale listing.
   const priceUnit = dealType === "sale" ? "total" : rawPriceUnit;
   if (!isValidPriceUnit(priceUnit)) {
-    return errorState("Select a valid price unit.");
-  }
-
-  const images = formData
-    .getAll("images")
-    .filter((entry): entry is File => entry instanceof File && entry.size > 0);
-
-  if (images.length > MAX_IMAGES) {
-    return errorState(`You can upload up to ${MAX_IMAGES} photos.`);
-  }
-  for (const image of images) {
-    if (!isValidImageFile(image)) {
-      return errorState(
-        `Photos must be JPEG, PNG, or WEBP and smaller than ${MAX_IMAGE_SIZE_BYTES / (1024 * 1024)}MB. (${ALLOWED_IMAGE_MIME_TYPES.join(", ")})`,
-      );
-    }
+    return rejectWithCleanup("Select a valid price unit.", uploadedImages);
   }
 
   let listing;
   try {
     listing = await createListing({
+      id: listingId,
       ownerId: user.id,
       title,
       description,
@@ -134,30 +212,24 @@ export async function createListingAction(
     });
   } catch (error) {
     console.error("createListingAction: failed to insert listing", error);
-    return errorState("Something went wrong creating your listing. Please try again.");
+    return rejectWithCleanup(
+      "Something went wrong creating your listing. Please try again.",
+      uploadedImages,
+    );
   }
 
   let uploadedCount = 0;
   let failedCount = 0;
 
-  for (const [index, image] of images.entries()) {
-    let uploaded: Awaited<ReturnType<typeof uploadListingImage>>;
+  for (const [index, image] of uploadedImages.entries()) {
     try {
-      uploaded = await uploadListingImage(user.id, listing.id, index, image);
-    } catch (error) {
-      console.error("createListingAction: image upload failed", error);
-      failedCount++;
-      continue;
-    }
-
-    try {
-      await addListingImage(listing.id, uploaded.publicUrl, index);
+      await addListingImage(listing.id, image.url, index);
       uploadedCount++;
     } catch (error) {
       console.error("createListingAction: listing_images insert failed", error);
-      // The file uploaded but has no DB row pointing at it — clean it up
-      // rather than leaving an orphaned object in Storage.
-      await deleteListingImageObject(uploaded.path);
+      // The file is already in Storage but has no DB row pointing at it —
+      // clean it up rather than leaving an orphaned object.
+      await deleteListingImageObject(image.path);
       failedCount++;
     }
   }
@@ -166,9 +238,9 @@ export async function createListingAction(
     return {
       status: "partial",
       message:
-        images.length === failedCount
-          ? "Your listing was created, but none of your photos could be uploaded. You can add photos later; you can view your listing now."
-          : `Your listing was created. ${uploadedCount} of ${images.length} photos uploaded — ${failedCount} failed.`,
+        uploadedImages.length === failedCount
+          ? "Your listing was created, but none of your photos could be saved. You can add photos later; you can view your listing now."
+          : `Your listing was created. ${uploadedCount} of ${uploadedImages.length} photos saved — ${failedCount} failed.`,
       listingId: listing.id,
     };
   }
