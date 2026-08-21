@@ -1,10 +1,9 @@
 "use client";
 
-import { Heart, Home, Menu, Search, Sprout } from "lucide-react";
+import { ClipboardList, Home, MessageCircle, Plus, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 
-import { useMobileMenu } from "@/components/layout/mobile-menu-provider";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { cn } from "@/lib/utils";
 
@@ -12,10 +11,23 @@ const NAV_ITEM_CLASS =
   "flex touch-manipulation flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /**
- * Fixed mobile/tablet bottom navigation — the primary way to discover
- * marketplace actions on a phone, instead of requiring the hamburger menu
- * for everything. Desktop is untouched (`md:hidden`); the desktop header
- * keeps its own separate nav exactly as before.
+ * Fixed mobile/tablet bottom navigation — matches the redesigned reference
+ * layout exactly: Home | My Listings | (raised) Post | Messages | Profile.
+ * "My Listings" and "Messages" are anchor-scoped sections inside the real
+ * `/account` page (see `id="my-listings"` / `id="enquiries"` there) rather
+ * than invented standalone routes — no dedicated `/my-listings` or
+ * `/messages` page exists, and this app deliberately doesn't build fake
+ * routes just to give five icons five distinct-looking destinations.
+ *
+ * The previous "Menu" slot (opening the hamburger Sheet) was dropped from
+ * this bar entirely — the header's own hamburger trigger (always visible,
+ * `md:hidden`, see `header-shell.tsx`) is still present and is now the only
+ * way to open it, which the reference layout's fixed 5-icon bar assumes.
+ * Saved Listings, previously here, moved into that hamburger menu instead
+ * (see `header-shell.tsx`) so it isn't lost, just relocated.
+ *
+ * Desktop is untouched (`md:hidden`); the desktop header keeps its own
+ * separate nav exactly as before.
  *
  * Hidden on listing detail pages: those already have their own fixed
  * bottom action bar (Bookmark/Reveal Phone/Contact Owner in
@@ -26,7 +38,6 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
   const pathname = usePathname();
   const router = useRouter();
   const requireAuth = useRequireAuth();
-  const { openMenu } = useMobileMenu();
 
   const isListingDetail = /^\/listings\/[^/]+$/.test(pathname);
   if (isListingDetail) {
@@ -34,9 +45,9 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
   }
 
   const isHome = pathname === "/";
-  const isSearch = pathname === "/listings" || pathname.startsWith("/listings?");
+  const isAccount = pathname === "/account";
 
-  function handleListLand() {
+  function handlePost() {
     requireAuth(
       isAuthenticated,
       () => router.push("/list-your-land"),
@@ -45,8 +56,16 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
     );
   }
 
-  function handleSaved() {
-    requireAuth(isAuthenticated, () => router.push("/saved"));
+  function handleMyListings() {
+    requireAuth(isAuthenticated, () => router.push("/account#my-listings"));
+  }
+
+  function handleMessages() {
+    requireAuth(isAuthenticated, () => router.push("/account#enquiries"));
+  }
+
+  function handleProfile() {
+    requireAuth(isAuthenticated, () => router.push("/account"));
   }
 
   return (
@@ -64,46 +83,44 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
           Home
         </Link>
 
-        <Link
-          href="/listings"
-          aria-current={isSearch ? "page" : undefined}
-          className={cn(NAV_ITEM_CLASS, isSearch ? "text-primary" : "text-muted-foreground")}
+        <button
+          type="button"
+          onClick={handleMyListings}
+          className={cn(NAV_ITEM_CLASS, "text-muted-foreground")}
         >
-          <Search className="size-5" aria-hidden="true" />
-          Search
-        </Link>
+          <ClipboardList className="size-5" aria-hidden="true" />
+          My Listings
+        </button>
 
         <div className="flex flex-col items-center">
           <button
             type="button"
-            onClick={handleListLand}
-            aria-label="List Land — free"
+            onClick={handlePost}
+            aria-label="Post a listing"
             className="relative -mt-6 flex size-14 touch-manipulation items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/30 outline-none transition-transform active:scale-95 focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            <Sprout className="size-6" aria-hidden="true" />
-            <span className="absolute -top-1.5 right-0 rounded-full bg-accent px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-accent-foreground uppercase">
-              Free
-            </span>
+            <Plus className="size-6" aria-hidden="true" />
           </button>
-          <span className="mt-1 text-[11px] font-semibold text-primary">List Land</span>
+          <span className="mt-1 text-[11px] font-semibold text-primary">Post</span>
         </div>
 
         <button
           type="button"
-          onClick={handleSaved}
+          onClick={handleMessages}
           className={cn(NAV_ITEM_CLASS, "text-muted-foreground")}
         >
-          <Heart className="size-5" aria-hidden="true" />
-          Saved
+          <MessageCircle className="size-5" aria-hidden="true" />
+          Messages
         </button>
 
         <button
           type="button"
-          onClick={openMenu}
-          className={cn(NAV_ITEM_CLASS, "text-muted-foreground")}
+          onClick={handleProfile}
+          aria-current={isAccount ? "page" : undefined}
+          className={cn(NAV_ITEM_CLASS, isAccount ? "text-primary" : "text-muted-foreground")}
         >
-          <Menu className="size-5" aria-hidden="true" />
-          Menu
+          <User className="size-5" aria-hidden="true" />
+          Profile
         </button>
       </div>
     </nav>

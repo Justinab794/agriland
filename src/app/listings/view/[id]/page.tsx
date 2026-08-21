@@ -10,6 +10,7 @@ import { ContactOwnerPanel } from "@/components/listings/contact-owner-panel";
 import { ImageGallery } from "@/components/listings/image-gallery";
 import { ReportListingDialog } from "@/components/listings/report-listing-dialog";
 import { ReportOwnerDialog } from "@/components/listings/report-owner-dialog";
+import { ShareListingButton } from "@/components/listings/share-listing-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -135,6 +136,10 @@ export default async function RealListingViewPage({
           )}
 
           <div className="flex flex-col gap-3 border-t border-border/80 pt-6 sm:flex-row">
+            <ShareListingButton
+              title={listing.title}
+              shareText={`${listing.title} — ${formatPriceRecord(listing)}, ${formatLocationRecord(listing)}`}
+            />
             <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "flex-1")}>
               Back to Marketplace
             </Link>

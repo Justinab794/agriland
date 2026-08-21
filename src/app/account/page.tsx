@@ -91,7 +91,7 @@ export default async function AccountPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="my-listings" className="scroll-mt-20">
             <CardHeader>
               <CardTitle className="text-xl">My Listings</CardTitle>
               <CardDescription>Land you&apos;ve listed on AgriLand.</CardDescription>
@@ -138,7 +138,7 @@ export default async function AccountPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          <Card id="enquiries" className="scroll-mt-20">
             <CardHeader>
               <CardTitle className="text-xl">Enquiries Received</CardTitle>
               <CardDescription>

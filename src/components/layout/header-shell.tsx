@@ -1,6 +1,16 @@
 "use client";
 
-import { Heart, Menu, Sprout, X } from "lucide-react";
+import {
+  Briefcase,
+  Heart,
+  Info,
+  ListChecks,
+  MessageCircle,
+  Menu,
+  ShieldCheck,
+  Sprout,
+  X,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -37,7 +47,13 @@ const MOBILE_MENU_ID = "mobile-nav-menu";
 const MOBILE_NAV_LINK_CLASS =
   "rounded-lg px-3 py-3 text-base font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
 
-export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
+export function HeaderShell({
+  isAuthenticated,
+  isAdmin,
+}: {
+  isAuthenticated: boolean;
+  isAdmin: boolean;
+}) {
   const [scrolled, setScrolled] = useState(false);
   // Shared with the mobile bottom nav's "Menu" button, so both open the
   // exact same Sheet instance instead of each owning a separate one.
@@ -67,7 +83,8 @@ export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
         scrolled ? "border-b border-border shadow-sm" : "border-b border-transparent",
       )}
     >
-      <Container className="flex h-20 items-center justify-between gap-4">
+      {/* h-14 on mobile — tightened further per the visual-density refinement pass — h-20 from md: up, unchanged for desktop. */}
+      <Container className="flex h-14 items-center justify-between gap-4 md:h-20">
         <Link
           href="/"
           className="flex shrink-0 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -173,6 +190,13 @@ export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
             </SheetHeader>
 
             <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+              <Link
+                href="/listings"
+                onClick={() => setMenuOpen(false)}
+                className={MOBILE_NAV_LINK_CLASS}
+              >
+                Browse Listings
+              </Link>
               {NAV_LINKS.map((link) => (
                 <Link
                   key={link.href}
@@ -183,6 +207,46 @@ export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
                   {link.label}
                 </Link>
               ))}
+
+              {/* Saved/My Listings/Messages moved here from the bottom nav
+                  (which now shows Home/My Listings/Post/Messages/Profile —
+                  see mobile-bottom-nav.tsx) so Saved Listings stays reachable
+                  on mobile without spending one of those five slots on it. */}
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() => requireAuth(isAuthenticated, () => router.push("/saved")))
+                }
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+              >
+                <Heart className="size-4 shrink-0" aria-hidden="true" />
+                Saved Listings
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() =>
+                    requireAuth(isAuthenticated, () => router.push("/account#my-listings")),
+                  )
+                }
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+              >
+                <ListChecks className="size-4 shrink-0" aria-hidden="true" />
+                My Listings
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() =>
+                    requireAuth(isAuthenticated, () => router.push("/account#enquiries")),
+                  )
+                }
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+              >
+                <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+                Messages
+              </button>
+
               <button
                 type="button"
                 onClick={() =>
@@ -203,6 +267,34 @@ export function HeaderShell({ isAuthenticated }: { isAuthenticated: boolean }) {
                 <Sprout className="size-4 shrink-0" aria-hidden="true" />
                 List Your Land
               </button>
+
+              <Link
+                href="/about"
+                onClick={() => setMenuOpen(false)}
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+              >
+                <Info className="size-4 shrink-0" aria-hidden="true" />
+                About Us
+              </Link>
+              <Link
+                href="/careers"
+                onClick={() => setMenuOpen(false)}
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+              >
+                <Briefcase className="size-4 shrink-0" aria-hidden="true" />
+                Careers
+              </Link>
+
+              {isAdmin && (
+                <Link
+                  href="/admin"
+                  onClick={() => setMenuOpen(false)}
+                  className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+                >
+                  <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+                  Admin
+                </Link>
+              )}
             </nav>
 
             <Separator />
