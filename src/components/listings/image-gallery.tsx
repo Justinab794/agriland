@@ -24,7 +24,15 @@ export function ImageGallery({ images, title }: { images: string[]; title: strin
         )}
       </div>
       {images.length > 1 && (
-        <div className="flex gap-2">
+        // Phase 3A fix: this row of fixed-width (w-20) thumbnails has no
+        // upper bound on total width — with enough photos it used to
+        // overflow its container and, with nothing to contain that
+        // overflow, drag the *entire page* into horizontal scroll on
+        // mobile. `overflow-x-auto` makes the excess scroll inside this
+        // row's own bounds instead of pushing outward; touch/trackpad
+        // scrolling works automatically once a native scroll container
+        // exists, no extra plumbing needed.
+        <div className="flex gap-2 overflow-x-auto pb-1">
           {images.map((image, index) => (
             <button
               key={image}

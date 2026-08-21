@@ -44,24 +44,29 @@ export default async function AccountPage() {
   }
 
   const identifier = user.email ?? user.phone ?? "Unknown";
-  const myListings = await getListingsByOwner(user.id);
 
-  // A profile/enquiries lookup failure shouldn't take down the whole
-  // account page (which already has real, working listing data to show) —
-  // each degrades independently to its own empty state instead.
-  let profile: Awaited<ReturnType<typeof getProfile>> = null;
-  try {
-    profile = await getProfile(user.id);
-  } catch (error) {
-    console.error("AccountPage: failed to load profile", error);
-  }
-
-  let enquiries: Awaited<ReturnType<typeof getEnquiriesForOwner>> = [];
-  try {
-    enquiries = await getEnquiriesForOwner(user.id);
-  } catch (error) {
-    console.error("AccountPage: failed to load enquiries", error);
-  }
+  // Phase 3A: these three reads don't depend on each other, so they used
+  // to pay for three sequential round trips to Supabase for no reason —
+  // now fired concurrently via Promise.all. Error-handling semantics are
+  // otherwise unchanged: a `getListingsByOwner` failure still propagates
+  // and fails the page (My Listings is core account content, not
+  // optional), while a profile/enquiries lookup failure is still caught
+  // inline and degrades independently to its own empty state, exactly as
+  // before — only *when* each request fires changed, not what happens on
+  // failure.
+  const [myListings, profile, enquiries] = await Promise.all([
+    getListingsByOwner(user.id),
+    getProfile(user.id).catch((error: unknown): Awaited<ReturnType<typeof getProfile>> => {
+      console.error("AccountPage: failed to load profile", error);
+      return null;
+    }),
+    getEnquiriesForOwner(user.id).catch(
+      (error: unknown): Awaited<ReturnType<typeof getEnquiriesForOwner>> => {
+        console.error("AccountPage: failed to load enquiries", error);
+        return [];
+      },
+    ),
+  ]);
 
   return (
     <>

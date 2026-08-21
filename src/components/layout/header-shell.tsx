@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { Suspense, use, useEffect, useState } from "react";
 
 import { useAuthModal } from "@/components/auth/auth-modal-provider";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -47,12 +47,38 @@ const MOBILE_MENU_ID = "mobile-nav-menu";
 const MOBILE_NAV_LINK_CLASS =
   "rounded-lg px-3 py-3 text-base font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
 
+/**
+ * Reads the streamed admin-status promise (see site-header.tsx) inside its
+ * own component so only THIS leaf suspends while it resolves — never the
+ * rest of the header/hamburger menu, which render immediately regardless.
+ */
+function AdminMenuLink({
+  isAdminPromise,
+  onNavigate,
+}: {
+  isAdminPromise: Promise<boolean>;
+  onNavigate: () => void;
+}) {
+  const isAdmin = use(isAdminPromise);
+  if (!isAdmin) return null;
+  return (
+    <Link
+      href="/admin"
+      onClick={onNavigate}
+      className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+    >
+      <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
+      Admin
+    </Link>
+  );
+}
+
 export function HeaderShell({
   isAuthenticated,
-  isAdmin,
+  isAdminPromise,
 }: {
   isAuthenticated: boolean;
-  isAdmin: boolean;
+  isAdminPromise: Promise<boolean>;
 }) {
   const [scrolled, setScrolled] = useState(false);
   // Shared with the mobile bottom nav's "Menu" button, so both open the
@@ -285,16 +311,12 @@ export function HeaderShell({
                 Careers
               </Link>
 
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  onClick={() => setMenuOpen(false)}
-                  className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
-                >
-                  <ShieldCheck className="size-4 shrink-0" aria-hidden="true" />
-                  Admin
-                </Link>
-              )}
+              <Suspense fallback={null}>
+                <AdminMenuLink
+                  isAdminPromise={isAdminPromise}
+                  onNavigate={() => setMenuOpen(false)}
+                />
+              </Suspense>
             </nav>
 
             <Separator />
