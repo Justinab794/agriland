@@ -62,6 +62,22 @@
   post-publish "View Listing" button) but not yet surfaced in the public
   marketplace browse/search experience. That's the next step.
 
+## Done — Messaging database foundation (Phase 3B-2)
+
+- `public.conversations` and `public.messages` tables live in the real
+  `agriland-india` project, with RLS policies; migration at
+  `supabase/migrations/20260821220000_create_conversations_and_messages.sql`.
+- Server-side domain layer at `src/lib/messaging/` (`types.ts`, `queries.ts`,
+  `actions.ts`, `action-state.ts`), following the same conventions as
+  `src/lib/reports/` and `src/lib/listings/`.
+- Backend/domain only — **no messaging UI, no `/messages` route, and no
+  navigation entry point exist yet.** The existing `public.enquiries`
+  one-shot lead-record system and "Contact Owner" UI are untouched and
+  remain the only way a buyer reaches an owner today.
+- No Supabase Realtime — messages are fetched on demand, not pushed live.
+- Next step: build the messaging UI and wire it into `/account`, the header,
+  and the mobile bottom nav (not yet started).
+
 ## Next (not started — do not build without explicit go-ahead)
 
 Roughly in dependency order:
@@ -81,7 +97,9 @@ Roughly in dependency order:
 ## Explicitly out of scope (do not build without a decision to add it here)
 
 - Payments / escrow
-- In-app chat or messaging
+- In-app messaging UI (database/server foundation is done — see "Done —
+  Messaging database foundation (Phase 3B-2)" above — but the UI itself is
+  not built)
 - AI-driven land valuation
 - Land quality/investment scoring
 - Native mobile app

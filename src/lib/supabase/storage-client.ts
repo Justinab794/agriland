@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
+import { generateUUID } from "@/lib/uuid";
 
 /**
  * Browser-side counterpart to the (now-removed) server-side image upload —
@@ -57,7 +58,7 @@ export async function uploadListingImageFromBrowser(
   file: File,
 ): Promise<UploadedListingImage> {
   const supabase = createClient();
-  const path = `${ownerId}/${listingId}/${index}-${crypto.randomUUID()}.${safeExtension(file.name)}`;
+  const path = `${ownerId}/${listingId}/${index}-${generateUUID()}.${safeExtension(file.name)}`;
 
   const { error } = await supabase.storage
     .from(LISTING_IMAGES_BUCKET)

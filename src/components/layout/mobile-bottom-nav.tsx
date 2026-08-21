@@ -16,10 +16,9 @@ const NAV_ITEM_CLASS =
  * "My Listings" is its own dedicated route as of Phase 3B-1 (`/my-listings`
  * — see `src/app/my-listings/page.tsx`), split out of `/account` as the
  * foundation for a future dedicated Messages page to sit alongside.
- * "Messages" still points at the anchor-scoped Enquiries section inside
- * `/account` (`id="enquiries"`) for now — real messaging is Phase 3B-2, not
- * yet built, so this app isn't inventing a `/messages` route ahead of the
- * feature actually existing.
+ * "Messages" points at the real `/messages` route (Phase 3B-3) — the
+ * separate one-shot Enquiries system is still reachable at
+ * `/account#enquiries` via the hamburger menu, unchanged.
  *
  * The previous "Menu" slot (opening the hamburger Sheet) was dropped from
  * this bar entirely — the header's own hamburger trigger (always visible,
@@ -63,7 +62,7 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
   }
 
   function handleMessages() {
-    requireAuth(isAuthenticated, () => router.push("/account#enquiries"));
+    requireAuth(isAuthenticated, () => router.push("/messages"));
   }
 
   function handleProfile() {

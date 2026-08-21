@@ -8,9 +8,11 @@ sides:
 - **Land owners**, who list agricultural land for **sale, rent, or lease**.
 - **Buyers and renters**, who search listings and **contact owners directly**.
 
-There are no agents, no intermediaries, and (in V1) no payments or in-app
-messaging — AgriLand's job is discovery and connection, not transaction
-processing.
+There are no agents, no intermediaries, and (in V1) no payments — AgriLand's
+job is discovery and connection, not transaction processing. In-app
+messaging between buyers and owners is an approved Phase 3 capability (see
+below); as of Phase 3B-2 only its database/server foundation exists, with no
+messaging UI shipped yet.
 
 ## Where AgriLand's users come from
 
@@ -35,8 +37,11 @@ These are deliberate, not oversights:
   review queue.
 - **No payments in V1.** AgriLand does not process transactions. Buyers and
   sellers negotiate and transact off-platform.
-- **No in-app chat in V1.** Contact happens through the contact details the
-  owner provides on their listing (phone, etc.).
+- **Direct contact, plus optional in-app messaging.** Contact primarily
+  happens through the contact details the owner provides on their listing
+  (phone, etc.). In-app messaging (buyer/owner conversations scoped to a
+  listing) is an approved Phase 3 capability, currently backend/domain-only
+  (see `ROADMAP.md`) — no messaging UI exists yet.
 - **No AI valuation or land scoring in V1.** AgriLand does not tell users
   what land is worth or rank land quality.
 - **No mobile app in V1.** The web app must be fully usable on mobile
@@ -62,7 +67,9 @@ not the current state. See `ROADMAP.md` for what exists today.
 Do not build these without an explicit decision to add them to the roadmap:
 
 - Payments or escrow
-- In-app chat/messaging
+- In-app messaging UI (the database/server foundation is approved and built
+  as of Phase 3B-2 — see `ROADMAP.md` — but no UI, route, or navigation
+  entry point exists yet)
 - AI-driven land valuation
 - Land quality/investment scoring
 - Native mobile apps

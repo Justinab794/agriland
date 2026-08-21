@@ -108,7 +108,7 @@ export type NewListingInput = Omit<
    * Optional client-generated id. Direct-to-Storage image uploads (see
    * `src/components/listings/list-your-land-form.tsx`) need a listing id
    * to build each image's path *before* the listing row exists, so the
-   * client mints one with `crypto.randomUUID()` and the server inserts
+   * client mints one with `generateUUID()` (see `src/lib/uuid.ts`) and the server inserts
    * the row with that exact id instead of relying on the column's own
    * `gen_random_uuid()` default. Falls back to that default when omitted.
    */

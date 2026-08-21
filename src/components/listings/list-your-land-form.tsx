@@ -49,6 +49,7 @@ import {
   deleteListingImageObjectFromBrowser,
   uploadListingImageFromBrowser,
 } from "@/lib/supabase/storage-client";
+import { generateUUID } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
 
 const RENT_LEASE_UNITS: PriceUnit[] = PRICE_UNITS.filter((unit) => unit !== "total");
@@ -110,8 +111,11 @@ function ListYourLandFormFields({
     // Minted here, not by the database: each image's Storage path needs a
     // listing id before the listing row exists. The Server Action inserts
     // the row with this exact id (see createListingAction) so the two
-    // stay consistent.
-    const listingId = crypto.randomUUID();
+    // stay consistent. Uses generateUUID() (see src/lib/uuid.ts), not
+    // crypto.randomUUID() directly, since that throws on a non-secure-context
+    // origin like a LAN IP over plain HTTP (e.g. testing from a phone against
+    // a local dev server).
+    const listingId = generateUUID();
     const uploaded: UploadedListingImageInput[] = [];
 
     if (imageFiles.length > 0) {

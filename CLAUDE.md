@@ -14,8 +14,14 @@ product context and `docs/ROADMAP.md` for what's in and out of scope right now.
 - Admins must still be able to remove a listing or suspend a user — build
   with that future capability in mind (e.g. status columns), but don't build
   the admin panel until asked.
-- No payments, no in-app chat, no AI valuation, no land scoring, no mobile
-  app in V1. Do not add these speculatively.
+- No payments, no AI valuation, no land scoring, no mobile app in V1. Do not
+  add these speculatively.
+- In-app messaging (buyer/owner conversations) is an approved Phase 3
+  capability. As of Phase 3B-2 only the database schema, RLS policies, and
+  server-side domain layer (`src/lib/messaging/`) exist — there is no
+  messaging UI, no `/messages` route, and no navigation entry point yet. The
+  existing one-shot enquiries system (`src/lib/listings/` enquiries, the
+  "Contact Owner" form) remains fully in place and is not replaced by this.
 
 ## Working on this codebase
 
