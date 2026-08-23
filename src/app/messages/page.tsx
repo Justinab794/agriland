@@ -5,7 +5,7 @@ import { Container } from "@/components/layout/container";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { ConversationList, type ConversationListItem } from "@/components/messaging/conversation-list";
-import { getUserConversations } from "@/lib/messaging/queries";
+import { getUnreadMessageCounts, getUserConversations } from "@/lib/messaging/queries";
 import { getPublicDisplayName } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
@@ -30,7 +30,15 @@ export default async function MessagesPage() {
     redirect("/login");
   }
 
-  const conversations = await getUserConversations(user.id);
+  // Fired concurrently — getUnreadMessageCounts only needs user.id, not the
+  // conversations list, so there's no reason to sequence it after
+  // getUserConversations. Reuses the same query already added for the
+  // mobile nav badge; no second unread-count source.
+  const [conversations, unreadCounts] = await Promise.all([
+    getUserConversations(user.id),
+    getUnreadMessageCounts(user.id),
+  ]);
+
   const items: ConversationListItem[] = await Promise.all(
     conversations.map(async (conversation) => {
       const otherId = conversation.buyerId === user.id ? conversation.ownerId : conversation.buyerId;
@@ -40,7 +48,11 @@ export default async function MessagesPage() {
       } catch (error) {
         console.error("MessagesPage: failed to load display name", error);
       }
-      return { conversation, otherDisplayName };
+      return {
+        conversation,
+        otherDisplayName,
+        unreadCount: unreadCounts.byConversationId[conversation.id] ?? 0,
+      };
     }),
   );
 
@@ -56,7 +68,7 @@ export default async function MessagesPage() {
             </p>
           </div>
 
-          <ConversationList items={items} />
+          <ConversationList items={items} currentUserId={user.id} />
         </Container>
       </main>
       <SiteFooter />
