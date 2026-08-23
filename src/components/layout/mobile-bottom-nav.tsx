@@ -1,14 +1,112 @@
 "use client";
 
+import type { RealtimeChannel, RealtimePostgresInsertPayload } from "@supabase/supabase-js";
 import { ClipboardList, Home, MessageCircle, Plus, User } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Suspense, use, useEffect, useState } from "react";
 
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import type { Database } from "@/lib/supabase/database.types";
+import { getRealtimeReadyClient } from "@/lib/supabase/realtime-client";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEM_CLASS =
   "flex touch-manipulation flex-col items-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50";
+
+type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
+type UnreadCounts = { total: number; byConversationId: Record<string, number> };
+
+function formatBadgeCount(count: number): string {
+  return count > 9 ? "9+" : String(count);
+}
+
+/**
+ * The Messages icon's unread badge (Phase 3B-5). Reads the initial total
+ * via `use(unreadCountPromise)` — streamed from `SiteHeader`, same
+ * non-blocking pattern as `AdminMenuLink`'s `isAdminPromise` in
+ * `header-shell.tsx` — then keeps it live for as long as this component
+ * stays mounted via its own Realtime subscription, using the shared
+ * `getRealtimeReadyClient()` helper (the same session-then-setAuth
+ * sequencing already proven in `message-thread.tsx`, not a second Realtime
+ * implementation). Scoped to `sender_id=neq.<currentUserId>` — this user's
+ * own sent messages never count — and, like every other Realtime
+ * subscriber in this app, the actual delivery boundary is the `messages`
+ * SELECT RLS policy, not this filter: a connection that never completed
+ * `setAuth()` correctly would receive nothing regardless of what's
+ * requested here.
+ *
+ * Deliberately only handles increments, not live decrements: this
+ * component remounts on every navigation (`SiteHeader` isn't hoisted to a
+ * shared layout yet), so navigating into a conversation — which already
+ * marks it read via the existing `markConversationMessagesRead` — produces
+ * a fresh, already-correct count on the very next render regardless.
+ */
+function MessagesUnreadBadge({
+  unreadCountPromise,
+  currentUserId,
+}: {
+  unreadCountPromise: Promise<UnreadCounts>;
+  currentUserId: string | null;
+}) {
+  const initial = use(unreadCountPromise);
+  const [count, setCount] = useState(initial.total);
+
+  useEffect(() => {
+    if (!currentUserId) return;
+
+    let cancelled = false;
+    let client: Awaited<ReturnType<typeof getRealtimeReadyClient>> | null = null;
+    let channel: RealtimeChannel | null = null;
+
+    async function subscribe() {
+      const supabase = await getRealtimeReadyClient();
+      if (cancelled) return;
+      client = supabase;
+
+      channel = supabase
+        .channel(`unread-messages:${currentUserId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `sender_id=neq.${currentUserId}`,
+          },
+          (payload: RealtimePostgresInsertPayload<MessageRow>) => {
+            if (payload.new.sender_id === currentUserId) return;
+            setCount((prev) => prev + 1);
+          },
+        )
+        .subscribe((status, err) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.error(`[MobileBottomNav] unread-badge realtime ${status}`, err);
+          }
+        });
+    }
+
+    void subscribe();
+
+    return () => {
+      cancelled = true;
+      if (client && channel) {
+        void client.removeChannel(channel);
+      }
+    };
+  }, [currentUserId]);
+
+  if (count <= 0) return null;
+
+  return (
+    <span
+      aria-hidden="true"
+      className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white"
+    >
+      {formatBadgeCount(count)}
+    </span>
+  );
+}
 
 /**
  * Fixed mobile/tablet bottom navigation — matches the redesigned reference
@@ -35,7 +133,15 @@ const NAV_ITEM_CLASS =
  * `ListingDetailActions`), and stacking two fixed-bottom bars would cover
  * each other.
  */
-export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean }) {
+export function MobileBottomNav({
+  isAuthenticated,
+  currentUserId,
+  unreadCountPromise,
+}: {
+  isAuthenticated: boolean;
+  currentUserId: string | null;
+  unreadCountPromise: Promise<UnreadCounts>;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const requireAuth = useRequireAuth();
@@ -110,7 +216,15 @@ export function MobileBottomNav({ isAuthenticated }: { isAuthenticated: boolean 
           onClick={handleMessages}
           className={cn(NAV_ITEM_CLASS, "text-muted-foreground")}
         >
-          <MessageCircle className="size-5" aria-hidden="true" />
+          <span className="relative">
+            <MessageCircle className="size-5" aria-hidden="true" />
+            <Suspense fallback={null}>
+              <MessagesUnreadBadge
+                unreadCountPromise={unreadCountPromise}
+                currentUserId={currentUserId}
+              />
+            </Suspense>
+          </span>
           Messages
         </button>
 

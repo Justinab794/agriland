@@ -1,6 +1,7 @@
 import { HeaderShell } from "@/components/layout/header-shell";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { isCurrentUserAdmin } from "@/lib/admin/auth";
+import { getUnreadMessageCounts } from "@/lib/messaging/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 /**
@@ -23,6 +24,12 @@ import { getAuthUser } from "@/lib/supabase/auth";
  * The actual security boundary is unaffected: `/admin` and every admin
  * Server Action independently re-verify `isCurrentUserAdmin()` on every
  * request regardless of what this component shows or hides.
+ *
+ * `unreadCountPromise` follows the exact same not-awaited-here pattern for
+ * the same reason: it's another secondary Supabase round trip that
+ * shouldn't hold up the header. `MobileBottomNav` resolves it inside its
+ * own `<Suspense>` boundary and keeps it live afterward via Realtime — see
+ * mobile-bottom-nav.tsx.
  */
 export async function SiteHeader() {
   const user = await getAuthUser();
@@ -30,11 +37,18 @@ export async function SiteHeader() {
   const isAdminPromise: Promise<boolean> = isAuthenticated
     ? isCurrentUserAdmin()
     : Promise.resolve(false);
+  const unreadCountPromise = user
+    ? getUnreadMessageCounts(user.id)
+    : Promise.resolve({ total: 0, byConversationId: {} });
 
   return (
     <>
       <HeaderShell isAuthenticated={isAuthenticated} isAdminPromise={isAdminPromise} />
-      <MobileBottomNav isAuthenticated={isAuthenticated} />
+      <MobileBottomNav
+        isAuthenticated={isAuthenticated}
+        currentUserId={user?.id ?? null}
+        unreadCountPromise={unreadCountPromise}
+      />
     </>
   );
 }

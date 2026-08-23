@@ -191,3 +191,31 @@ export async function markMessagesRead(conversationId: string, readerId: string)
     .is("read_at", null);
   if (error) throw error;
 }
+
+/**
+ * Unread message counts for `userId`, across every conversation they
+ * participate in — total, and broken down per conversation. "Unread" means
+ * `read_at is null` and sent by the *other* participant (`sender_id !=
+ * userId`); a user's own unread-to-others messages never count. Membership
+ * ("is this actually one of my conversations") is not re-checked here: the
+ * existing `messages` SELECT RLS policy already restricts every row this
+ * query can see to conversations `userId` is a participant in, the same way
+ * every other read in this file relies on RLS rather than re-deriving it.
+ */
+export async function getUnreadMessageCounts(
+  userId: string,
+): Promise<{ total: number; byConversationId: Record<string, number> }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("messages")
+    .select("conversation_id")
+    .is("read_at", null)
+    .neq("sender_id", userId);
+  if (error) throw error;
+
+  const byConversationId: Record<string, number> = {};
+  for (const row of data) {
+    byConversationId[row.conversation_id] = (byConversationId[row.conversation_id] ?? 0) + 1;
+  }
+  return { total: data.length, byConversationId };
+}
