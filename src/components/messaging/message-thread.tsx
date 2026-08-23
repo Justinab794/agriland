@@ -78,28 +78,75 @@ export function MessageThread({
   // user's subscription is even allowed to see in the first place.
   // Re-subscribes whenever `conversationId` changes and unsubscribes on
   // unmount, so navigating between conversations never leaks a channel.
+  //
+  // Diagnosed root cause of "realtime never delivers in production": with
+  // @supabase/ssr's createBrowserClient, the session is recovered from
+  // cookies asynchronously, and the Realtime socket only learns the signed-in
+  // user's JWT via an `onAuthStateChange` listener — there is no synchronous
+  // "token ready" path for this client configuration. Calling
+  // `.channel(...).subscribe()` immediately after `createClient()` (as this
+  // used to) could join the channel before that JWT was attached, so the
+  // join went through unauthenticated — RLS then correctly (and silently)
+  // filtered out every event, since `auth.uid()` was NULL for that
+  // connection. Explicitly resolving the session and pushing its token onto
+  // `supabase.realtime` via `setAuth()` *before* subscribing removes that
+  // race deterministically, rather than hoping an internal listener already
+  // fired in time.
   useEffect(() => {
     const supabase = createClient();
-    const channel = supabase
-      .channel(`messages:conversation:${conversationId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversationId}`,
-        },
-        (payload: RealtimePostgresInsertPayload<MessageRow>) => {
-          const incoming = mapMessageRow(payload.new);
-          setMessages((prev) => appendMessage(prev, incoming));
-          requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
-        },
-      )
-      .subscribe();
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let cancelled = false;
+
+    async function subscribeToConversation() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (cancelled) return;
+
+      if (session?.access_token) {
+        await supabase.realtime.setAuth(session.access_token);
+        if (cancelled) return;
+      } else {
+        // Shouldn't happen — this page is already auth-gated server-side —
+        // but worth surfacing rather than silently subscribing unauthenticated.
+        console.warn(
+          `[MessageThread] no session available before subscribing to conversation ${conversationId}; realtime events may not be delivered until reconnect.`,
+        );
+      }
+
+      channel = supabase
+        .channel(`messages:conversation:${conversationId}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload: RealtimePostgresInsertPayload<MessageRow>) => {
+            const incoming = mapMessageRow(payload.new);
+            setMessages((prev) => appendMessage(prev, incoming));
+            requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
+          },
+        )
+        .subscribe((status, err) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            console.error(
+              `[MessageThread] realtime ${status} for conversation ${conversationId}`,
+              err,
+            );
+          }
+        });
+    }
+
+    void subscribeToConversation();
 
     return () => {
-      void supabase.removeChannel(channel);
+      cancelled = true;
+      if (channel) {
+        void supabase.removeChannel(channel);
+      }
     };
   }, [conversationId]);
 
