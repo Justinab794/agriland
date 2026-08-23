@@ -41,13 +41,22 @@ function formatBadgeCount(count: number): string {
  * shared layout yet), so navigating into a conversation — which already
  * marks it read via the existing `markConversationMessagesRead` — produces
  * a fresh, already-correct count on the very next render regardless.
+ *
+ * Phase 3B-6: `activeConversationId` (derived from the URL — see
+ * `MobileBottomNav` below) suppresses the increment for whichever
+ * conversation the user is currently looking at. That message is still
+ * marked read via `MessageThread`'s own realtime handler (the same
+ * `markConversationMessagesRead` action, reused there), so this is purely
+ * "don't count it," not a second read/unread mechanism.
  */
 function MessagesUnreadBadge({
   unreadCountPromise,
   currentUserId,
+  activeConversationId,
 }: {
   unreadCountPromise: Promise<UnreadCounts>;
   currentUserId: string | null;
+  activeConversationId: string | null;
 }) {
   const initial = use(unreadCountPromise);
   const [count, setCount] = useState(initial.total);
@@ -76,6 +85,7 @@ function MessagesUnreadBadge({
           },
           (payload: RealtimePostgresInsertPayload<MessageRow>) => {
             if (payload.new.sender_id === currentUserId) return;
+            if (payload.new.conversation_id === activeConversationId) return;
             setCount((prev) => prev + 1);
           },
         )
@@ -94,7 +104,7 @@ function MessagesUnreadBadge({
         void client.removeChannel(channel);
       }
     };
-  }, [currentUserId]);
+  }, [currentUserId, activeConversationId]);
 
   if (count <= 0) return null;
 
@@ -145,6 +155,12 @@ export function MobileBottomNav({
   const pathname = usePathname();
   const router = useRouter();
   const requireAuth = useRequireAuth();
+
+  // The conversation currently open, if any — derived straight from the
+  // URL already available via usePathname() above, not a new global state
+  // mechanism. Used so the badge below doesn't count a message the user is
+  // already looking at.
+  const activeConversationId = pathname.match(/^\/messages\/([^/]+)$/)?.[1] ?? null;
 
   const isListingDetail = /^\/listings\/[^/]+$/.test(pathname);
   if (isListingDetail) {
@@ -222,6 +238,7 @@ export function MobileBottomNav({
               <MessagesUnreadBadge
                 unreadCountPromise={unreadCountPromise}
                 currentUserId={currentUserId}
+                activeConversationId={activeConversationId}
               />
             </Suspense>
           </span>

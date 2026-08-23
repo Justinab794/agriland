@@ -5,7 +5,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { MessageThread } from "@/components/messaging/message-thread";
 import { formatPriceRecord } from "@/lib/listings/format";
@@ -30,6 +29,14 @@ export const metadata: Metadata = {
  * `buyerId`/`ownerId` check below makes the 404 immediate and legible here
  * too, matching the same belt-and-suspenders style already used inside
  * `sendMessage`/`markConversationMessagesRead` themselves.
+ *
+ * Phase 3B-6: WhatsApp-style pinned layout — `<main>` is given a real
+ * bounded height (`100dvh` minus `SiteHeader`'s own `h-14 md:h-20`, so
+ * there is no ancestor left unconstrained for the page to grow into), and
+ * `<SiteFooter/>` is intentionally not rendered on this page: a chat
+ * screen has no room in its height budget for a marketing footer. Only
+ * `MessageThread`'s inner message list scrolls — see its own `min-h-0`
+ * wrapper there.
  */
 export default async function ConversationPage({
   params,
@@ -72,17 +79,26 @@ export default async function ConversationPage({
   return (
     <>
       <SiteHeader />
-      <main className="flex flex-1 flex-col py-6 sm:py-8">
-        <Container className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4">
+      {/*
+        Bounded to exactly the viewport height minus SiteHeader's own bar
+        (h-14 mobile / h-20 desktop, see header-shell.tsx), so this is the
+        only place height needs to be accounted for — no ancestor is left
+        free to grow. `pb-*` on mobile reserves space for MobileBottomNav,
+        which is `fixed`/overlaid (not in normal flow) and would otherwise
+        sit on top of the composer; removed entirely on desktop, where that
+        nav doesn't render (`md:hidden` in mobile-bottom-nav.tsx).
+      */}
+      <main className="flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:h-[calc(100dvh-5rem)] md:pb-0">
+        <Container className="mx-auto flex w-full max-w-2xl min-h-0 flex-1 flex-col gap-3 overflow-hidden pt-4">
           <Link
             href="/messages"
-            className="flex w-fit items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="flex w-fit shrink-0 items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
             Messages
           </Link>
 
-          <div className="flex items-center gap-3 rounded-xl border border-border/80 p-3">
+          <div className="flex shrink-0 items-center gap-3 rounded-xl border border-border/80 p-3">
             {thumbnail && (
               <Image
                 src={thumbnail}
@@ -116,7 +132,6 @@ export default async function ConversationPage({
           />
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { sendMessage } from "@/lib/messaging/actions";
+import { markConversationMessagesRead, sendMessage } from "@/lib/messaging/actions";
 import { formatMessageTime } from "@/lib/messaging/format";
 import type { Message } from "@/lib/messaging/types";
 import { createClient } from "@/lib/supabase/client";
@@ -15,6 +15,12 @@ import type { Database } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
 
 const MAX_BODY_LENGTH = 4000;
+
+// How close to the bottom (px) still counts as "already at the bottom" —
+// matches the common chat-app threshold: close enough that following a new
+// message is clearly what the user wants, without requiring them to be
+// pixel-perfect at the very end.
+const NEAR_BOTTOM_THRESHOLD_PX = 150;
 
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
 
@@ -49,12 +55,19 @@ function appendMessage(prev: Message[], incoming: Message): Message[] {
 
 /**
  * Message bubbles + composer for one conversation (Phase 3B-3, realtime
- * added in Phase 3B-4). Calls the real `sendMessage` Server Action directly
+ * added in Phase 3B-4, WhatsApp-style scroll + mark-read-while-viewing
+ * added in Phase 3B-6). Calls the real `sendMessage` Server Action directly
  * (same pattern as `OwnerEnquiries` calling `markEnquiryReadAction`) — no
  * duplicated validation or database access here. Sending still appends the
  * action's own returned row optimistically; a Supabase Realtime
  * `postgres_changes` subscription, scoped to this conversation only,
  * delivers the other participant's messages live without a refresh.
+ *
+ * Also calls the real, unmodified `markConversationMessagesRead` for any
+ * incoming message from the other participant while this component stays
+ * mounted — the same action the page already calls once on load, just
+ * re-invoked for messages that arrive afterward. No second read/unread
+ * system: this only ever reuses `read_at` through the existing action.
  */
 export function MessageThread({
   conversationId,
@@ -69,7 +82,20 @@ export function MessageThread({
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
   const { showToast } = useToast();
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+
+  function isNearBottom(): boolean {
+    const el = scrollContainerRef.current;
+    if (!el) return true;
+    return el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_THRESHOLD_PX;
+  }
+
+  // Opening a conversation shows the latest messages immediately — no
+  // animation, this is the initial position, not a follow-up scroll.
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [conversationId]);
 
   // Realtime: live-deliver the other participant's messages while this
   // conversation is open. Scoped to exactly this conversation_id via the
@@ -126,8 +152,24 @@ export function MessageThread({
           },
           (payload: RealtimePostgresInsertPayload<MessageRow>) => {
             const incoming = mapMessageRow(payload.new);
+            // Read the scroll position before appending — checking after
+            // would always see "not near bottom" once the list has grown.
+            const shouldFollow = isNearBottom();
             setMessages((prev) => appendMessage(prev, incoming));
-            requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
+            if (shouldFollow) {
+              requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
+            }
+
+            // The user is actively looking at this conversation right now —
+            // an incoming message from the other participant is read the
+            // moment it arrives, same as opening the conversation fresh.
+            // Reuses the existing action/read_at column; not awaited, since
+            // it doesn't affect what's rendered.
+            if (incoming.senderId !== currentUserId) {
+              markConversationMessagesRead(conversationId).catch((error: unknown) => {
+                console.error("MessageThread: failed to mark incoming message read", error);
+              });
+            }
           },
         )
         .subscribe((status, err) => {
@@ -148,7 +190,7 @@ export function MessageThread({
         void supabase.removeChannel(channel);
       }
     };
-  }, [conversationId]);
+  }, [conversationId, currentUserId]);
 
   async function submitMessage() {
     const trimmed = body.trim();
@@ -180,8 +222,11 @@ export function MessageThread({
   }
 
   return (
-    <div className="flex flex-1 flex-col gap-3">
-      <div className="flex flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-border/80 p-3 sm:p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
+      <div
+        ref={scrollContainerRef}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-border/80 p-3 sm:p-4"
+      >
         {messages.length === 0 ? (
           <p className="m-auto text-sm text-muted-foreground">No messages yet. Say hello.</p>
         ) : (
@@ -214,7 +259,7 @@ export function MessageThread({
         <div ref={bottomRef} />
       </div>
 
-      <form onSubmit={handleSubmit} className="flex items-end gap-2">
+      <form onSubmit={handleSubmit} className="flex shrink-0 items-end gap-2">
         <Textarea
           value={body}
           onChange={(event) => setBody(event.target.value)}
