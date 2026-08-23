@@ -1,7 +1,8 @@
 "use client";
 
+import type { RealtimePostgresInsertPayload } from "@supabase/supabase-js";
 import { Send } from "lucide-react";
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
@@ -9,17 +10,51 @@ import { Textarea } from "@/components/ui/textarea";
 import { sendMessage } from "@/lib/messaging/actions";
 import { formatMessageTime } from "@/lib/messaging/format";
 import type { Message } from "@/lib/messaging/types";
+import { createClient } from "@/lib/supabase/client";
+import type { Database } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
 
 const MAX_BODY_LENGTH = 4000;
 
+type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
+
+// Duplicated from the (server-only) src/lib/messaging/queries.ts rather than
+// shared: that module transitively imports next/headers via the server
+// Supabase client, which cannot be imported into a Client Component's module
+// graph at all. Same reasoning as storage-client.ts's safeExtension() — a
+// few lines is cheaper than restructuring the server/client boundary for one
+// pure mapper.
+function mapMessageRow(row: MessageRow): Message {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    senderId: row.sender_id,
+    body: row.body,
+    createdAt: row.created_at,
+    readAt: row.read_at,
+  };
+}
+
 /**
- * Message bubbles + composer for one conversation (Phase 3B-3). Calls the
- * real `sendMessage` Server Action directly (same pattern as
- * `OwnerEnquiries` calling `markEnquiryReadAction`) — no duplicated
- * validation or database access here. New messages are appended optimistically
- * from the action's own returned row; no realtime/polling in this phase, so a
- * reply from the other participant only appears on next page load.
+ * Inserts `incoming` if it isn't already present (by id) and keeps the list
+ * sorted by `createdAt`. Shared by the optimistic post-send append and the
+ * realtime INSERT handler below, so a message arriving through either path
+ * — including the realtime echo of a message this same client just sent —
+ * is deduplicated identically and can never be added twice.
+ */
+function appendMessage(prev: Message[], incoming: Message): Message[] {
+  if (prev.some((message) => message.id === incoming.id)) return prev;
+  return [...prev, incoming].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+/**
+ * Message bubbles + composer for one conversation (Phase 3B-3, realtime
+ * added in Phase 3B-4). Calls the real `sendMessage` Server Action directly
+ * (same pattern as `OwnerEnquiries` calling `markEnquiryReadAction`) — no
+ * duplicated validation or database access here. Sending still appends the
+ * action's own returned row optimistically; a Supabase Realtime
+ * `postgres_changes` subscription, scoped to this conversation only,
+ * delivers the other participant's messages live without a refresh.
  */
 export function MessageThread({
   conversationId,
@@ -36,6 +71,38 @@ export function MessageThread({
   const { showToast } = useToast();
   const bottomRef = useRef<HTMLDivElement>(null);
 
+  // Realtime: live-deliver the other participant's messages while this
+  // conversation is open. Scoped to exactly this conversation_id via the
+  // server-side filter — this client never receives rows from any other
+  // conversation, and RLS (unchanged) independently governs which rows this
+  // user's subscription is even allowed to see in the first place.
+  // Re-subscribes whenever `conversationId` changes and unsubscribes on
+  // unmount, so navigating between conversations never leaks a channel.
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`messages:conversation:${conversationId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "messages",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload: RealtimePostgresInsertPayload<MessageRow>) => {
+          const incoming = mapMessageRow(payload.new);
+          setMessages((prev) => appendMessage(prev, incoming));
+          requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId]);
+
   async function submitMessage() {
     const trimmed = body.trim();
     if (!trimmed || sending) return;
@@ -45,7 +112,7 @@ export function MessageThread({
     setSending(false);
 
     if (result.ok) {
-      setMessages((prev) => [...prev, result.message]);
+      setMessages((prev) => appendMessage(prev, result.message));
       setBody("");
       requestAnimationFrame(() => bottomRef.current?.scrollIntoView({ behavior: "smooth" }));
     } else {
