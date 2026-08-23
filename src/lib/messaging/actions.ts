@@ -1,6 +1,7 @@
 "use server";
 
 import type {
+  DeleteMessageResult,
   GetOrCreateConversationResult,
   MarkConversationReadResult,
   SendMessageResult,
@@ -8,6 +9,7 @@ import type {
 import {
   createConversation,
   createMessage,
+  deleteMessageRow,
   findConversationForListingAndBuyer,
   getConversation,
   markMessagesRead,
@@ -124,5 +126,36 @@ export async function markConversationMessagesRead(
   } catch (error) {
     console.error("markConversationMessagesRead failed", error);
     return { ok: false, message: "Something went wrong. Please try again." };
+  }
+}
+
+/**
+ * Deletes one message. There is no `senderId` parameter anywhere in this
+ * signature — the only identity involved is the authenticated caller, so
+ * there is no client-supplied value that could be spoofed to target another
+ * participant's message. `deleteMessageRow`'s RLS-backed
+ * `sender_id = auth.uid()` check is the actual authorization boundary; the
+ * `deleted` flag it returns is what lets this distinguish "deleted" from
+ * "blocked" (see that function's own comment) instead of reporting success
+ * for a delete RLS silently rejected.
+ */
+export async function deleteMessage(messageId: string): Promise<DeleteMessageResult> {
+  const user = await getAuthUser();
+  if (!user) {
+    return { ok: false, message: "You must be signed in to delete a message." };
+  }
+  if (!messageId) {
+    return { ok: false, message: "Message not found." };
+  }
+
+  try {
+    const deleted = await deleteMessageRow(messageId);
+    if (!deleted) {
+      return { ok: false, message: "You can only delete your own messages." };
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("deleteMessage failed", error);
+    return { ok: false, message: "Something went wrong deleting your message. Please try again." };
   }
 }

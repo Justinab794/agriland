@@ -219,3 +219,31 @@ export async function getUnreadMessageCounts(
   }
   return { total: data.length, byConversationId };
 }
+
+/**
+ * Deletes one message, returning whether a row was actually removed. RLS
+ * (`sender_id = auth.uid()`, see
+ * 20260825000000_allow_own_message_deletion.sql) independently re-verifies
+ * ownership — this function does not itself check `sender_id`, the same
+ * pattern as every other write in this file trusting RLS as the real
+ * authorization boundary.
+ *
+ * Requesting the deleted row back via `.select()` matters here specifically:
+ * a DELETE that matches zero rows (because RLS silently excluded a row that
+ * isn't the caller's own, or because the id doesn't exist) is not a
+ * Postgrest error — without checking the returned row, a blocked delete
+ * attempt and a real one would be indistinguishable, and the caller
+ * (`deleteMessage` in actions.ts) needs to tell them apart to report an
+ * honest result rather than a false "deleted" for an unauthorized attempt.
+ */
+export async function deleteMessageRow(messageId: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("messages")
+    .delete()
+    .eq("id", messageId)
+    .select("id")
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
+}

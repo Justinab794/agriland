@@ -1,14 +1,25 @@
 "use client";
 
-import type { RealtimePostgresInsertPayload } from "@supabase/supabase-js";
-import { Send } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import type {
+  RealtimePostgresDeletePayload,
+  RealtimePostgresInsertPayload,
+} from "@supabase/supabase-js";
+import { Send, Trash2 } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { markConversationMessagesRead, sendMessage } from "@/lib/messaging/actions";
-import { formatMessageTime } from "@/lib/messaging/format";
+import { deleteMessage, markConversationMessagesRead, sendMessage } from "@/lib/messaging/actions";
+import { formatMessageDateLabel, formatMessageTime } from "@/lib/messaging/format";
 import type { Message } from "@/lib/messaging/types";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/database.types";
@@ -56,18 +67,27 @@ function appendMessage(prev: Message[], incoming: Message): Message[] {
 /**
  * Message bubbles + composer for one conversation (Phase 3B-3, realtime
  * added in Phase 3B-4, WhatsApp-style scroll + mark-read-while-viewing
- * added in Phase 3B-6). Calls the real `sendMessage` Server Action directly
- * (same pattern as `OwnerEnquiries` calling `markEnquiryReadAction`) — no
- * duplicated validation or database access here. Sending still appends the
- * action's own returned row optimistically; a Supabase Realtime
- * `postgres_changes` subscription, scoped to this conversation only,
- * delivers the other participant's messages live without a refresh.
+ * added in Phase 3B-6, date separators + delete added in Phase 3B-7). Calls
+ * the real `sendMessage` Server Action directly (same pattern as
+ * `OwnerEnquiries` calling `markEnquiryReadAction`) — no duplicated
+ * validation or database access here. Sending still appends the action's
+ * own returned row optimistically; a Supabase Realtime `postgres_changes`
+ * subscription, scoped to this conversation only, delivers the other
+ * participant's messages live without a refresh.
  *
  * Also calls the real, unmodified `markConversationMessagesRead` for any
  * incoming message from the other participant while this component stays
  * mounted — the same action the page already calls once on load, just
  * re-invoked for messages that arrive afterward. No second read/unread
  * system: this only ever reuses `read_at` through the existing action.
+ *
+ * Deletion: only a message's own sender ever sees a delete control (see the
+ * `isMine` branch in the render below); `deleteMessage` itself carries no
+ * sender parameter at all, so there is nothing here to spoof — RLS
+ * (`sender_id = auth.uid()`) is what actually enforces it either way. The
+ * same realtime channel used for INSERT also listens for DELETE, so a
+ * removal — by either participant's own action — disappears for both sides
+ * live, without a second Realtime subscription.
  */
 export function MessageThread({
   conversationId,
@@ -81,6 +101,8 @@ export function MessageThread({
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [messageToDelete, setMessageToDelete] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const { showToast } = useToast();
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -172,6 +194,25 @@ export function MessageThread({
             }
           },
         )
+        .on(
+          "postgres_changes",
+          {
+            event: "DELETE",
+            schema: "public",
+            table: "messages",
+            filter: `conversation_id=eq.${conversationId}`,
+          },
+          (payload: RealtimePostgresDeletePayload<MessageRow>) => {
+            // `payload.old` only carries the primary key under this table's
+            // default REPLICA IDENTITY (no schema change needed for that) —
+            // enough to remove the row locally regardless of which
+            // participant deleted it, or whether this same client already
+            // removed it optimistically after its own delete succeeded.
+            const deletedId = payload.old.id;
+            if (!deletedId) return;
+            setMessages((prev) => prev.filter((message) => message.id !== deletedId));
+          },
+        )
         .subscribe((status, err) => {
           if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
             console.error(
@@ -209,6 +250,22 @@ export function MessageThread({
     }
   }
 
+  async function confirmDelete() {
+    const id = messageToDelete;
+    if (!id) return;
+
+    setDeleting(true);
+    const result = await deleteMessage(id);
+    setDeleting(false);
+    setMessageToDelete(null);
+
+    if (result.ok) {
+      setMessages((prev) => prev.filter((message) => message.id !== id));
+    } else {
+      showToast(result.message);
+    }
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
     void submitMessage();
@@ -222,62 +279,126 @@ export function MessageThread({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div
-        ref={scrollContainerRef}
-        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-border/80 p-3 sm:p-4"
-      >
-        {messages.length === 0 ? (
-          <p className="m-auto text-sm text-muted-foreground">No messages yet. Say hello.</p>
-        ) : (
-          messages.map((message) => {
-            const isMine = message.senderId === currentUserId;
-            return (
-              <div key={message.id} className={cn("flex", isMine ? "justify-end" : "justify-start")}>
-                <div
-                  className={cn(
-                    "max-w-[80%] rounded-2xl px-3.5 py-2 text-sm",
-                    isMine
-                      ? "rounded-br-sm bg-primary text-primary-foreground"
-                      : "rounded-bl-sm bg-muted text-foreground",
-                  )}
-                >
-                  <p className="whitespace-pre-line break-words">{message.body}</p>
-                  <p
-                    className={cn(
-                      "mt-1 text-[10px]",
-                      isMine ? "text-primary-foreground/70" : "text-muted-foreground",
+    <>
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        <div
+          ref={scrollContainerRef}
+          className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-xl border border-border/80 p-3 sm:p-4"
+        >
+          {messages.length === 0 ? (
+            <p className="m-auto text-sm text-muted-foreground">No messages yet. Say hello.</p>
+          ) : (
+            (() => {
+              // Plain loop-local variable, not state — recomputed fresh
+              // every render from the already-sorted `messages` array, so
+              // any message (initial, optimistically sent, or
+              // realtime-delivered) gets grouped identically with no
+              // separate formatting path.
+              let lastDateKey: string | null = null;
+              return messages.map((message) => {
+                const isMine = message.senderId === currentUserId;
+                const dateKey = new Date(message.createdAt).toDateString();
+                const showDateSeparator = dateKey !== lastDateKey;
+                lastDateKey = dateKey;
+
+                return (
+                  <Fragment key={message.id}>
+                    {showDateSeparator && (
+                      <div className="my-1 flex items-center gap-3" aria-hidden="true">
+                        <div className="h-px flex-1 bg-border" />
+                        <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
+                          {formatMessageDateLabel(message.createdAt)}
+                        </span>
+                        <div className="h-px flex-1 bg-border" />
+                      </div>
                     )}
-                  >
-                    {formatMessageTime(message.createdAt)}
-                  </p>
-                </div>
-              </div>
-            );
-          })
-        )}
-        <div ref={bottomRef} />
+                    <div className={cn("flex", isMine ? "justify-end" : "justify-start")}>
+                      <div
+                        className={cn(
+                          "max-w-[80%] rounded-2xl px-3.5 py-2 text-sm",
+                          isMine
+                            ? "rounded-br-sm bg-primary text-primary-foreground"
+                            : "rounded-bl-sm bg-muted text-foreground",
+                        )}
+                      >
+                        <p className="whitespace-pre-line break-words">{message.body}</p>
+                        {isMine ? (
+                          <p className="mt-1 flex items-center justify-end gap-1 text-[10px] text-primary-foreground/70">
+                            {formatMessageTime(message.createdAt)}
+                            <button
+                              type="button"
+                              onClick={() => setMessageToDelete(message.id)}
+                              aria-label="Delete message"
+                              className="rounded p-0.5 outline-none transition-colors hover:text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                            >
+                              <Trash2 className="size-3" aria-hidden="true" />
+                            </button>
+                          </p>
+                        ) : (
+                          <p className="mt-1 text-[10px] text-muted-foreground">
+                            {formatMessageTime(message.createdAt)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </Fragment>
+                );
+              });
+            })()
+          )}
+          <div ref={bottomRef} />
+        </div>
+
+        <form onSubmit={handleSubmit} className="flex shrink-0 items-end gap-2">
+          <Textarea
+            value={body}
+            onChange={(event) => setBody(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Type a message…"
+            rows={1}
+            maxLength={MAX_BODY_LENGTH}
+            className="min-h-10"
+          />
+          <Button
+            type="submit"
+            size="icon"
+            disabled={sending || body.trim().length === 0}
+            aria-label="Send message"
+          >
+            <Send className="size-4" aria-hidden="true" />
+          </Button>
+        </form>
       </div>
 
-      <form onSubmit={handleSubmit} className="flex shrink-0 items-end gap-2">
-        <Textarea
-          value={body}
-          onChange={(event) => setBody(event.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder="Type a message…"
-          rows={1}
-          maxLength={MAX_BODY_LENGTH}
-          className="min-h-10"
-        />
-        <Button
-          type="submit"
-          size="icon"
-          disabled={sending || body.trim().length === 0}
-          aria-label="Send message"
-        >
-          <Send className="size-4" aria-hidden="true" />
-        </Button>
-      </form>
-    </div>
+      <Dialog
+        open={messageToDelete !== null}
+        onOpenChange={(open) => !open && setMessageToDelete(null)}
+      >
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Delete message?</DialogTitle>
+            <DialogDescription>This can&apos;t be undone.</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setMessageToDelete(null)}
+              disabled={deleting}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => void confirmDelete()}
+              disabled={deleting}
+            >
+              {deleting ? "Deleting…" : "Delete"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

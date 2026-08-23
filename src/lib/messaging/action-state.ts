@@ -27,3 +27,5 @@ export type SendMessageResult =
   | { ok: false; message: string };
 
 export type MarkConversationReadResult = { ok: true } | { ok: false; message: string };
+
+export type DeleteMessageResult = { ok: true } | { ok: false; message: string };
