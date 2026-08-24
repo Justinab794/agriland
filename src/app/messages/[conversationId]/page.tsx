@@ -38,6 +38,26 @@ export const metadata: Metadata = {
  * Only `MessageThread`'s inner message list scrolls — see its own
  * `min-h-0` wrapper there. `SiteHeader` itself is now rendered by the root
  * layout (Phase 3B-8), not this page — only `<main>` remains here.
+ *
+ * Phase 3B-11 (perf batch 4): waterfall reduced from 5 sequential stages
+ * to 2. `getAuthUser()`/`getConversation()` are independent (the latter
+ * doesn't take `user` as a parameter — RLS scopes it on its own) and now
+ * run in parallel. `markConversationMessagesRead()` no longer runs as its
+ * own trailing sequential step — it depends on nothing fetched below, so
+ * it's started immediately and awaited *alongside* the listing/profile/
+ * messages/images work instead of after it, absorbing its cost into the
+ * existing critical path instead of adding to it. It is NOT converted to
+ * a fire-and-forget call: an un-awaited promise in a Server Component
+ * isn't guaranteed to finish before a serverless function is torn down,
+ * and Next's `after()` API — the supported tool for exactly that — can't
+ * be used here, because `after()` forbids calling `cookies()` from a
+ * Server Component's callback, and this action transitively calls
+ * `cookies()` via `getAuthUser()`/the Supabase server client on every
+ * call. Genuinely awaiting it, just concurrently, is what's actually safe.
+ * `getListingImages` now starts the instant `listing` resolves, instead of
+ * waiting for the (unrelated) profile/messages fetches to finish too.
+ * No query, action, or RLS policy was modified — same functions, same
+ * calls, only the ordering changed.
  */
 export default async function ConversationPage({
   params,
@@ -45,37 +65,47 @@ export default async function ConversationPage({
   params: Promise<{ conversationId: string }>;
 }) {
   const { conversationId } = await params;
-  const user = await getAuthUser();
+
+  const [user, conversation] = await Promise.all([
+    getAuthUser(),
+    getConversation(conversationId),
+  ]);
   if (!user) {
     redirect("/login");
   }
-
-  const conversation = await getConversation(conversationId);
   if (!conversation || (conversation.buyerId !== user.id && conversation.ownerId !== user.id)) {
     notFound();
   }
 
   const otherId = conversation.buyerId === user.id ? conversation.ownerId : conversation.buyerId;
 
-  const [listing, otherDisplayName, messages] = await Promise.all([
-    getListingById(conversation.listingId),
-    getPublicDisplayName(otherId).catch((error: unknown) => {
-      console.error("ConversationPage: failed to load display name", error);
-      return null;
-    }),
-    getConversationMessages(conversationId),
-  ]);
-
-  const images = listing ? await getListingImages(listing.id) : [];
-  const thumbnail = images[0]?.imageUrl ?? null;
-
-  // Best-effort: viewing a conversation marks the other participant's
-  // messages read. Never blocks rendering the thread on failure.
-  try {
-    await markConversationMessagesRead(conversationId);
-  } catch (error) {
+  // Best-effort, but not fire-and-forget: started here so it runs
+  // concurrently with the fetches below rather than as an extra sequential
+  // step after them. Still genuinely awaited (via the final Promise.all)
+  // so it's guaranteed to complete before the response finishes — see the
+  // doc comment above for why a bare un-awaited call or `after()` aren't
+  // safe substitutes here.
+  const markReadPromise = markConversationMessagesRead(conversationId).catch((error: unknown) => {
     console.error("ConversationPage: failed to mark messages read", error);
-  }
+  });
+
+  const listingPromise = getListingById(conversation.listingId);
+  const otherDisplayNamePromise = getPublicDisplayName(otherId).catch((error: unknown) => {
+    console.error("ConversationPage: failed to load display name", error);
+    return null;
+  });
+  const messagesPromise = getConversationMessages(conversationId);
+
+  const listing = await listingPromise;
+  const imagesPromise = listing ? getListingImages(listing.id) : Promise.resolve([]);
+
+  const [images, otherDisplayName, messages] = await Promise.all([
+    imagesPromise,
+    otherDisplayNamePromise,
+    messagesPromise,
+    markReadPromise,
+  ]);
+  const thumbnail = images[0]?.imageUrl ?? null;
 
   return (
     <>
