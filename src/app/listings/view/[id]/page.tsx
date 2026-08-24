@@ -57,6 +57,23 @@ function buildOverviewItems(listing: ListingRecord): { label: string; value: str
 }
 
 /**
+ * Google Maps' plain search deep-link — no API key, no SDK, just a URL
+ * (see https://developers.google.com/maps/documentation/urls/get-started).
+ * Prefers real coordinates when the listing has them; otherwise falls back
+ * to the same location text already shown on the page, URL-encoded so
+ * commas/spaces/Indian place names round-trip safely.
+ */
+function buildMapUrl(
+  listing: Pick<ListingRecord, "latitude" | "longitude">,
+  locationText: string,
+): string {
+  if (listing.latitude !== null && listing.longitude !== null) {
+    return `https://www.google.com/maps/search/?api=1&query=${listing.latitude},${listing.longitude}`;
+  }
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(locationText)}`;
+}
+
+/**
  * Agricultural attributes (Phase 4B/Batch 4) — every field is optional, so
  * each is only pushed onto the list when the seller actually set it. A
  * listing with none of these set renders no rows at all, and the caller
@@ -145,7 +162,9 @@ export default async function RealListingViewPage({
   const agriculturalItems = buildAgriculturalItems(listing);
   const showDocumentDisclaimer =
     listing.documentStatus !== null && listing.documentStatus !== "not_specified";
-  const shareText = `${listing.title} — ${formatPriceRecord(listing)}, ${formatLocationRecord(listing)}`;
+  const locationText = formatLocationRecord(listing);
+  const mapUrl = buildMapUrl(listing, locationText);
+  const shareText = `${listing.title} — ${formatPriceRecord(listing)}, ${locationText}`;
 
   return (
     <>
@@ -172,7 +191,7 @@ export default async function RealListingViewPage({
                 </h1>
                 <p className="flex items-center gap-1.5 text-muted-foreground">
                   <MapPin className="size-4 shrink-0" aria-hidden="true" />
-                  {formatLocationRecord(listing)}
+                  {locationText}
                 </p>
                 <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
                   <span className="text-2xl font-bold text-foreground">
@@ -233,6 +252,28 @@ export default async function RealListingViewPage({
                   </p>
                 </CardContent>
               </Card>
+
+              {locationText && (
+                <Card>
+                  <CardContent className="flex flex-col gap-3">
+                    <h2 className="font-semibold text-foreground">Location</h2>
+                    <p className="flex items-start gap-1.5 text-sm text-muted-foreground">
+                      <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                      {locationText}
+                    </p>
+                    <a
+                      href={mapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="View this location on map (opens in a new tab)"
+                      className={cn(buttonVariants({ variant: "outline" }), "w-fit gap-1.5")}
+                    >
+                      <MapPin className="size-4" aria-hidden="true" />
+                      View on Map
+                    </a>
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
             <div className="flex flex-col gap-4 lg:sticky lg:top-24">
