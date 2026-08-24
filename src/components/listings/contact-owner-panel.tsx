@@ -34,7 +34,13 @@ export function ContactOwnerPanel({
         <p className="font-medium text-foreground">{ownerDisplayName ?? "AgriLand member"}</p>
       </div>
 
-      <div className="flex flex-col gap-2">
+      {/* Desktop-only: on mobile these three actions are already covered by
+          the property page's fixed sticky bar (Save/Share/Message Owner) —
+          see RealListingViewPage. Showing both would duplicate every
+          action, so this row only appears once a right-side desktop panel
+          actually exists to hold it. "Listed by" above stays visible on
+          every breakpoint. */}
+      <div className="hidden flex-col gap-2 lg:flex">
         <div className="flex items-center gap-2">
           <ContactOwnerDialog listingId={listingId} isAuthenticated={isAuthenticated} />
           <BookmarkButton slug={listingId} isAuthenticated={isAuthenticated} size="icon" />

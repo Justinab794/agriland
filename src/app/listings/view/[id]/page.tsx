@@ -1,4 +1,4 @@
-import { MapPin, Sprout } from "lucide-react";
+import { ClipboardList, Home, MapPin, Sprout } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -237,30 +237,45 @@ export default async function RealListingViewPage({
 
             <div className="flex flex-col gap-4 lg:sticky lg:top-24">
               {!isOwner && (
-                <ContactOwnerPanel
-                  listingId={listing.id}
-                  isAuthenticated={isAuthenticated}
-                  ownerDisplayName={ownerDisplayName}
-                />
+                <>
+                  <ContactOwnerPanel
+                    listingId={listing.id}
+                    isAuthenticated={isAuthenticated}
+                    ownerDisplayName={ownerDisplayName}
+                  />
+                  {/* Desktop-only, same reasoning as ContactOwnerPanel's
+                      internal button row above: on mobile, Share already
+                      lives in the fixed sticky bar. */}
+                  <div className="hidden lg:block">
+                    <ShareListingButton title={listing.title} shareText={shareText} />
+                  </div>
+                </>
               )}
 
-              <div className="flex flex-col gap-2">
-                <ShareListingButton title={listing.title} shareText={shareText} />
-                <Link
-                  href="/"
-                  className={cn(buttonVariants({ variant: "outline" }), "w-full")}
-                >
-                  Back to Marketplace
-                </Link>
-                {isOwner && (
-                  <Link
-                    href="/account"
-                    className={cn(buttonVariants({ variant: "ghost" }), "w-full")}
-                  >
-                    My Listings
-                  </Link>
-                )}
-              </div>
+              {isOwner && (
+                <Card>
+                  <CardContent className="flex flex-col gap-3">
+                    <h2 className="font-semibold text-foreground">Your Listing</h2>
+                    <div className="flex flex-col gap-2">
+                      <ShareListingButton title={listing.title} shareText={shareText} />
+                      <Link
+                        href="/"
+                        className={cn(buttonVariants({ variant: "outline" }), "w-full gap-1.5")}
+                      >
+                        <Home className="size-4" aria-hidden="true" />
+                        Back to Marketplace
+                      </Link>
+                      <Link
+                        href="/account"
+                        className={cn(buttonVariants({ variant: "default" }), "w-full gap-1.5")}
+                      >
+                        <ClipboardList className="size-4" aria-hidden="true" />
+                        My Listings
+                      </Link>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
             </div>
           </div>
 
