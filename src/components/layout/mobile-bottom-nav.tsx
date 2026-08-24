@@ -162,6 +162,22 @@ export function MobileBottomNav({
   // already looking at.
   const activeConversationId = pathname.match(/^\/messages\/([^/]+)$/)?.[1] ?? null;
 
+  // Phase 3B-9 (perf batch 2): "My Listings"/"Messages"/"Profile" are
+  // <button onClick={...}> rather than <Link>, because they run
+  // requireAuth() first (redirecting a signed-out visitor to the auth modal
+  // instead of navigating) — a real <Link> would navigate immediately and
+  // bypass that gate. That's also exactly why they get no automatic
+  // Next.js hover/viewport prefetch. router.prefetch() gives the same
+  // warmed-route benefit without touching the click-time gating logic, and
+  // is skipped entirely while signed out so an anonymous visitor never
+  // prefetches routes they can't reach without logging in first.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    router.prefetch("/my-listings");
+    router.prefetch("/messages");
+    router.prefetch("/account");
+  }, [isAuthenticated, router]);
+
   const isListingDetail = /^\/listings\/[^/]+$/.test(pathname);
   if (isListingDetail) {
     return null;
