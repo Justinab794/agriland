@@ -11,6 +11,8 @@ import {
   isValidDescription,
   isValidDocumentStatus,
   isValidLandType,
+  isValidLatitude,
+  isValidLongitude,
   isValidPrice,
   isValidPriceUnit,
   isValidStructuresNote,
@@ -177,6 +179,8 @@ export async function createListingAction(
   const electricityAvailable = readTriStateBoolean(formData, "electricityAvailable");
   const roadAccess = readTriStateBoolean(formData, "roadAccess");
   const hasStructures = readTriStateBoolean(formData, "hasStructures");
+  const rawLatitude = readString(formData, "latitude");
+  const rawLongitude = readString(formData, "longitude");
 
   if (!UUID_PATTERN.test(listingId)) {
     return rejectWithCleanup(
@@ -261,6 +265,42 @@ export async function createListingAction(
   }
   const structuresNote = rawStructuresNote || null;
 
+  // The owner explicitly picks a point on a map (see LocationPickerDialog);
+  // absence means they never selected one, not "0,0" or a guessed default —
+  // the form always sends both fields together from the same selection, but
+  // this is the server boundary, so a tampered/partial pair is rejected
+  // rather than silently saved as a broken half-coordinate.
+  let latitude: number | null = null;
+  if (rawLatitude) {
+    const parsedLatitude = Number(rawLatitude);
+    if (!isValidLatitude(parsedLatitude)) {
+      return rejectWithCleanup(
+        "Invalid property location. Please reselect it on the map.",
+        uploadedImages,
+      );
+    }
+    latitude = parsedLatitude;
+  }
+
+  let longitude: number | null = null;
+  if (rawLongitude) {
+    const parsedLongitude = Number(rawLongitude);
+    if (!isValidLongitude(parsedLongitude)) {
+      return rejectWithCleanup(
+        "Invalid property location. Please reselect it on the map.",
+        uploadedImages,
+      );
+    }
+    longitude = parsedLongitude;
+  }
+
+  if ((latitude === null) !== (longitude === null)) {
+    return rejectWithCleanup(
+      "Invalid property location. Please reselect it on the map.",
+      uploadedImages,
+    );
+  }
+
   let listing;
   try {
     listing = await createListing({
@@ -277,8 +317,8 @@ export async function createListingAction(
       acreage,
       price,
       priceUnit,
-      latitude: null,
-      longitude: null,
+      latitude,
+      longitude,
       // No approval gate in V1 (see CLAUDE.md) — a valid submission is
       // publicly visible immediately, matching the migration's own stated
       // intent (see supabase/migrations/20260820120000_..._listing_images.sql).

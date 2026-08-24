@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, X } from "lucide-react";
+import { ImagePlus, MapPin, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { LocationPickerDialog } from "@/components/listings/location-picker-dialog";
 import { TriStateField, type TriStateValue } from "@/components/listings/tri-state-field";
 import {
   initialCreateListingActionState,
@@ -182,6 +183,8 @@ function ListYourLandFormFields({
       "roadAccess",
       "hasStructures",
       "structuresNote",
+      "latitude",
+      "longitude",
     ]) {
       submission.set(key, String(formData.get(key) ?? ""));
     }
@@ -213,6 +216,11 @@ function ListYourLandFormFields({
   const [electricityAvailable, setElectricityAvailable] = useState<TriStateValue>("");
   const [roadAccess, setRoadAccess] = useState<TriStateValue>("");
   const [hasStructures, setHasStructures] = useState<TriStateValue>("");
+
+  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number } | null>(
+    null,
+  );
+  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<File[]>([]);
@@ -408,8 +416,52 @@ function ListYourLandFormFields({
               <Input id="listing-locality" name="locality" placeholder="Near NH-73" />
             </div>
           </div>
+
+          <div className="flex flex-col gap-1.5">
+            <Label>Property Location (optional)</Label>
+            <p className="text-xs text-muted-foreground">
+              Select the exact location of the property on the map. This is separate from the
+              address fields above and helps buyers find it.
+            </p>
+            {selectedLocation ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                  <MapPin className="size-4 text-primary" aria-hidden="true" />
+                  Property location selected
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setLocationPickerOpen(true)}
+                >
+                  Change location
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setLocationPickerOpen(true)}
+                className="w-full gap-1.5 sm:w-fit"
+              >
+                <MapPin className="size-4" aria-hidden="true" />
+                Select location on map
+              </Button>
+            )}
+            <input type="hidden" name="latitude" value={selectedLocation?.lat ?? ""} />
+            <input type="hidden" name="longitude" value={selectedLocation?.lng ?? ""} />
+          </div>
         </CardContent>
       </Card>
+
+      <LocationPickerDialog
+        open={locationPickerOpen}
+        onOpenChange={setLocationPickerOpen}
+        initialLatitude={selectedLocation?.lat ?? null}
+        initialLongitude={selectedLocation?.lng ?? null}
+        onConfirm={(lat, lng) => setSelectedLocation({ lat, lng })}
+      />
 
       <Card>
         <CardContent className="flex flex-col gap-5">

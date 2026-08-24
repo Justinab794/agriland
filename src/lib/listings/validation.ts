@@ -76,6 +76,17 @@ export function isValidStructuresNote(value: string): boolean {
   return value.length <= MAX_STRUCTURES_NOTE_LENGTH;
 }
 
+// Mirrors the `listings.latitude`/`listings.longitude` CHECK constraints
+// exactly (see supabase/migrations/20260820120000_..._listing_images.sql) —
+// the database is still the actual safety net, this just fails fast.
+export function isValidLatitude(value: number): boolean {
+  return Number.isFinite(value) && value >= -90 && value <= 90;
+}
+
+export function isValidLongitude(value: number): boolean {
+  return Number.isFinite(value) && value >= -180 && value <= 180;
+}
+
 export function isValidTitle(title: string): boolean {
   return title.length >= MIN_TITLE_LENGTH && title.length <= MAX_TITLE_LENGTH;
 }
