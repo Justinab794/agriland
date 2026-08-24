@@ -70,6 +70,24 @@ export type ListingStatus = "draft" | "pending" | "published" | "rejected" | "ar
 
 export type PriceUnit = "total" | "per_year" | "per_month" | "per_acre";
 
+// ---------------------------------------------------------------------------
+// Agricultural attributes (Phase 4A/4B)
+//
+// All optional/nullable, matching the migration
+// (20260826000000_add_agricultural_listing_fields.sql) exactly — an owner
+// may leave any or all of these unset. `WaterSource`/`Terrain`/
+// `DocumentStatus` mirror that migration's CHECK-constrained value lists;
+// `cropType` stays a plain `string` (not a closed union) because the
+// column itself is free text, not an enum — a curated select + "Other" is
+// a UI concern, not a type-level one.
+// ---------------------------------------------------------------------------
+
+export type WaterSource = "none" | "borewell" | "open_well" | "canal_river" | "rain_fed" | "other";
+
+export type Terrain = "flat" | "sloped" | "undulating" | "hilly" | "other";
+
+export type DocumentStatus = "patta_rtc" | "sale_deed" | "other" | "not_specified";
+
 export interface ListingRecord {
   id: string;
   ownerId: string;
@@ -89,6 +107,19 @@ export interface ListingRecord {
   status: ListingStatus;
   createdAt: string;
   updatedAt: string;
+  /** Free-text current cultivation/crop, e.g. "Coffee" — not a closed enum, see above. */
+  cropType: string | null;
+  waterSource: WaterSource | null;
+  /** true = yes, false = no, null = not specified. Never assume false from null. */
+  electricityAvailable: boolean | null;
+  /** true = yes, false = no, null = not specified. Never assume false from null. */
+  roadAccess: boolean | null;
+  terrain: Terrain | null;
+  hasStructures: boolean | null;
+  /** Up to 200 characters. Not enforced as a pair with `hasStructures`. */
+  structuresNote: string | null;
+  /** Seller-declared only — never a verification result. See the migration's own comment. */
+  documentStatus: DocumentStatus | null;
 }
 
 export interface ListingImageRecord {

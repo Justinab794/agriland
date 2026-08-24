@@ -3,16 +3,23 @@
 import { isUserSuspended } from "@/lib/admin/queries";
 import type { CreateListingActionState } from "@/lib/listings/action-state";
 import { addListingImage, archiveListing, createListing, getListingById } from "@/lib/listings/queries";
-import type { UploadedListingImageInput } from "@/lib/listings/types";
+import type { DocumentStatus, Terrain, UploadedListingImageInput, WaterSource } from "@/lib/listings/types";
 import {
   isValidAcreage,
+  isValidCropType,
   isValidDealType,
   isValidDescription,
+  isValidDocumentStatus,
   isValidLandType,
   isValidPrice,
   isValidPriceUnit,
+  isValidStructuresNote,
+  isValidTerrain,
   isValidTitle,
+  isValidWaterSource,
+  MAX_CROP_TYPE_LENGTH,
   MAX_IMAGES,
+  MAX_STRUCTURES_NOTE_LENGTH,
   MIN_DESCRIPTION_LENGTH,
   MIN_TITLE_LENGTH,
 } from "@/lib/listings/validation";
@@ -46,6 +53,20 @@ async function rejectWithCleanup(
 function readString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === "string" ? value.trim() : "";
+}
+
+/**
+ * Tri-state boolean fields (electricity_available, road_access,
+ * has_structures) are sent as the literal string "true"/"false", or omitted
+ * entirely when the owner left the field unanswered. Anything else —
+ * missing, empty, malformed — resolves to `null` ("not specified"), never
+ * `false`; these columns must not be silently backfilled to "no".
+ */
+function readTriStateBoolean(formData: FormData, key: string): boolean | null {
+  const value = readString(formData, key);
+  if (value === "true") return true;
+  if (value === "false") return false;
+  return null;
 }
 
 /**
@@ -145,6 +166,18 @@ export async function createListingAction(
   const price = Number(readString(formData, "price"));
   const rawPriceUnit = readString(formData, "priceUnit");
 
+  // Agricultural attributes (Phase 4A/4B) — every one of these is optional;
+  // an empty/absent value means "not specified" and is stored as `null`,
+  // never validated or coerced to a default.
+  const rawCropType = readString(formData, "cropType");
+  const rawWaterSource = readString(formData, "waterSource");
+  const rawTerrain = readString(formData, "terrain");
+  const rawDocumentStatus = readString(formData, "documentStatus");
+  const rawStructuresNote = readString(formData, "structuresNote");
+  const electricityAvailable = readTriStateBoolean(formData, "electricityAvailable");
+  const roadAccess = readTriStateBoolean(formData, "roadAccess");
+  const hasStructures = readTriStateBoolean(formData, "hasStructures");
+
   if (!UUID_PATTERN.test(listingId)) {
     return rejectWithCleanup(
       "Something went wrong preparing your listing. Please try again.",
@@ -179,13 +212,54 @@ export async function createListingAction(
     return rejectWithCleanup("Enter a valid price.", uploadedImages);
   }
 
-  // A sale is always a single total price; rent/lease chooses among the
-  // remaining units. Resolved server-side so a tampered client field can't
-  // set an inconsistent unit for a sale listing.
-  const priceUnit = dealType === "sale" ? "total" : rawPriceUnit;
+  // A sale is normally a single total price, but the schema also allows a
+  // per-acre sale price; rent/lease chooses among the remaining units. Any
+  // other unit sent for a sale falls back to "total" rather than being
+  // rejected, since the current form always sends "total" for a sale today.
+  const priceUnit = dealType === "sale" ? (rawPriceUnit === "per_acre" ? "per_acre" : "total") : rawPriceUnit;
   if (!isValidPriceUnit(priceUnit)) {
     return rejectWithCleanup("Select a valid price unit.", uploadedImages);
   }
+
+  if (rawCropType && !isValidCropType(rawCropType)) {
+    return rejectWithCleanup(
+      `Crop/cultivation must be ${MAX_CROP_TYPE_LENGTH} characters or fewer.`,
+      uploadedImages,
+    );
+  }
+  const cropType = rawCropType || null;
+
+  let waterSource: WaterSource | null = null;
+  if (rawWaterSource) {
+    if (!isValidWaterSource(rawWaterSource)) {
+      return rejectWithCleanup("Select a valid water source.", uploadedImages);
+    }
+    waterSource = rawWaterSource;
+  }
+
+  let terrain: Terrain | null = null;
+  if (rawTerrain) {
+    if (!isValidTerrain(rawTerrain)) {
+      return rejectWithCleanup("Select a valid terrain.", uploadedImages);
+    }
+    terrain = rawTerrain;
+  }
+
+  let documentStatus: DocumentStatus | null = null;
+  if (rawDocumentStatus) {
+    if (!isValidDocumentStatus(rawDocumentStatus)) {
+      return rejectWithCleanup("Select a valid document status.", uploadedImages);
+    }
+    documentStatus = rawDocumentStatus;
+  }
+
+  if (rawStructuresNote && !isValidStructuresNote(rawStructuresNote)) {
+    return rejectWithCleanup(
+      `Structures note must be ${MAX_STRUCTURES_NOTE_LENGTH} characters or fewer.`,
+      uploadedImages,
+    );
+  }
+  const structuresNote = rawStructuresNote || null;
 
   let listing;
   try {
@@ -209,6 +283,14 @@ export async function createListingAction(
       // publicly visible immediately, matching the migration's own stated
       // intent (see supabase/migrations/20260820120000_..._listing_images.sql).
       status: "published",
+      cropType,
+      waterSource,
+      electricityAvailable,
+      roadAccess,
+      terrain,
+      hasStructures,
+      structuresNote,
+      documentStatus,
     });
   } catch (error) {
     console.error("createListingAction: failed to insert listing", error);

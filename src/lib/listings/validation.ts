@@ -1,4 +1,4 @@
-import type { DealType, LandType, PriceUnit } from "@/lib/listings/types";
+import type { DealType, DocumentStatus, LandType, PriceUnit, Terrain, WaterSource } from "@/lib/listings/types";
 
 /**
  * Shared client + server validation for the "List Your Land" form. Imported
@@ -21,6 +21,29 @@ export const DEAL_TYPES: DealType[] = ["sale", "rent", "lease"];
 export const LAND_TYPES: LandType[] = ["agricultural", "farmland", "plantation", "orchard"];
 export const PRICE_UNITS: PriceUnit[] = ["total", "per_year", "per_month", "per_acre"];
 
+// Agricultural attributes (Phase 4A/4B) — every one of these fields is
+// optional, so `isValid*` below only needs to gate what happens when a
+// value is actually present; an empty/absent value is handled by the
+// caller (see actions.ts) storing `null`, never by these functions.
+export const MAX_CROP_TYPE_LENGTH = 60;
+export const MAX_STRUCTURES_NOTE_LENGTH = 200; // matches the `listings.structures_note` CHECK constraint
+
+export const WATER_SOURCES: WaterSource[] = [
+  "none",
+  "borewell",
+  "open_well",
+  "canal_river",
+  "rain_fed",
+  "other",
+];
+export const TERRAINS: Terrain[] = ["flat", "sloped", "undulating", "hilly", "other"];
+export const DOCUMENT_STATUSES: DocumentStatus[] = [
+  "patta_rtc",
+  "sale_deed",
+  "other",
+  "not_specified",
+];
+
 export function isValidDealType(value: string): value is DealType {
   return (DEAL_TYPES as string[]).includes(value);
 }
@@ -31,6 +54,26 @@ export function isValidLandType(value: string): value is LandType {
 
 export function isValidPriceUnit(value: string): value is PriceUnit {
   return (PRICE_UNITS as string[]).includes(value);
+}
+
+export function isValidWaterSource(value: string): value is WaterSource {
+  return (WATER_SOURCES as string[]).includes(value);
+}
+
+export function isValidTerrain(value: string): value is Terrain {
+  return (TERRAINS as string[]).includes(value);
+}
+
+export function isValidDocumentStatus(value: string): value is DocumentStatus {
+  return (DOCUMENT_STATUSES as string[]).includes(value);
+}
+
+export function isValidCropType(value: string): boolean {
+  return value.length <= MAX_CROP_TYPE_LENGTH;
+}
+
+export function isValidStructuresNote(value: string): boolean {
+  return value.length <= MAX_STRUCTURES_NOTE_LENGTH;
 }
 
 export function isValidTitle(title: string): boolean {

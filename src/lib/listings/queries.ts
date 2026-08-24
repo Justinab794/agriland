@@ -176,6 +176,14 @@ function mapListingRow(row: ListingRow): ListingRecord {
     status: row.status,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    cropType: row.crop_type,
+    waterSource: row.water_source,
+    electricityAvailable: row.electricity_available,
+    roadAccess: row.road_access,
+    terrain: row.terrain,
+    hasStructures: row.has_structures,
+    structuresNote: row.structures_note,
+    documentStatus: row.document_status,
   };
 }
 
@@ -207,6 +215,14 @@ function toInsertRow(input: NewListingInput): ListingInsertRow {
     latitude: input.latitude,
     longitude: input.longitude,
     status: input.status,
+    crop_type: input.cropType,
+    water_source: input.waterSource,
+    electricity_available: input.electricityAvailable,
+    road_access: input.roadAccess,
+    terrain: input.terrain,
+    has_structures: input.hasStructures,
+    structures_note: input.structuresNote,
+    document_status: input.documentStatus,
   };
 }
 
@@ -226,6 +242,14 @@ function toUpdateRow(input: ListingUpdateInput): ListingUpdateRow {
   if (input.latitude !== undefined) row.latitude = input.latitude;
   if (input.longitude !== undefined) row.longitude = input.longitude;
   if (input.status !== undefined) row.status = input.status;
+  if (input.cropType !== undefined) row.crop_type = input.cropType;
+  if (input.waterSource !== undefined) row.water_source = input.waterSource;
+  if (input.electricityAvailable !== undefined) row.electricity_available = input.electricityAvailable;
+  if (input.roadAccess !== undefined) row.road_access = input.roadAccess;
+  if (input.terrain !== undefined) row.terrain = input.terrain;
+  if (input.hasStructures !== undefined) row.has_structures = input.hasStructures;
+  if (input.structuresNote !== undefined) row.structures_note = input.structuresNote;
+  if (input.documentStatus !== undefined) row.document_status = input.documentStatus;
   return row;
 }
 

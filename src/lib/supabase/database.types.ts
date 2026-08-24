@@ -33,6 +33,14 @@ export type Database = {
           status: "draft" | "pending" | "published" | "rejected" | "archived";
           created_at: string;
           updated_at: string;
+          crop_type: string | null;
+          water_source: "none" | "borewell" | "open_well" | "canal_river" | "rain_fed" | "other" | null;
+          electricity_available: boolean | null;
+          road_access: boolean | null;
+          terrain: "flat" | "sloped" | "undulating" | "hilly" | "other" | null;
+          has_structures: boolean | null;
+          structures_note: string | null;
+          document_status: "patta_rtc" | "sale_deed" | "other" | "not_specified" | null;
         };
         Insert: {
           id?: string;
@@ -53,6 +61,14 @@ export type Database = {
           status?: "draft" | "pending" | "published" | "rejected" | "archived";
           created_at?: string;
           updated_at?: string;
+          crop_type?: string | null;
+          water_source?: "none" | "borewell" | "open_well" | "canal_river" | "rain_fed" | "other" | null;
+          electricity_available?: boolean | null;
+          road_access?: boolean | null;
+          terrain?: "flat" | "sloped" | "undulating" | "hilly" | "other" | null;
+          has_structures?: boolean | null;
+          structures_note?: string | null;
+          document_status?: "patta_rtc" | "sale_deed" | "other" | "not_specified" | null;
         };
         Update: {
           id?: string;
@@ -73,6 +89,14 @@ export type Database = {
           status?: "draft" | "pending" | "published" | "rejected" | "archived";
           created_at?: string;
           updated_at?: string;
+          crop_type?: string | null;
+          water_source?: "none" | "borewell" | "open_well" | "canal_river" | "rain_fed" | "other" | null;
+          electricity_available?: boolean | null;
+          road_access?: boolean | null;
+          terrain?: "flat" | "sloped" | "undulating" | "hilly" | "other" | null;
+          has_structures?: boolean | null;
+          structures_note?: string | null;
+          document_status?: "patta_rtc" | "sale_deed" | "other" | "not_specified" | null;
         };
       };
       listing_images: {

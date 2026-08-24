@@ -1,10 +1,13 @@
 import type {
   DealType,
+  DocumentStatus,
   LandType,
   Listing,
   ListingLocation,
   ListingRecord,
   PriceUnit,
+  Terrain,
+  WaterSource,
 } from "@/lib/listings/types";
 
 export const DEAL_TYPE_LABEL: Record<DealType, string> = {
@@ -18,6 +21,30 @@ export const LAND_TYPE_LABEL: Record<LandType, string> = {
   farmland: "Farm Land",
   plantation: "Plantation",
   orchard: "Orchard",
+};
+
+export const WATER_SOURCE_LABEL: Record<WaterSource, string> = {
+  none: "None",
+  borewell: "Borewell",
+  open_well: "Open well",
+  canal_river: "Canal / River",
+  rain_fed: "Rain-fed",
+  other: "Other",
+};
+
+export const TERRAIN_LABEL: Record<Terrain, string> = {
+  flat: "Flat",
+  sloped: "Sloped",
+  undulating: "Undulating",
+  hilly: "Hilly",
+  other: "Other",
+};
+
+export const DOCUMENT_STATUS_LABEL: Record<DocumentStatus, string> = {
+  patta_rtc: "Patta / RTC",
+  sale_deed: "Sale deed",
+  other: "Other",
+  not_specified: "Not specified",
 };
 
 function trimTrailingZero(value: number): string {

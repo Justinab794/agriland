@@ -26,24 +26,36 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { TriStateField, type TriStateValue } from "@/components/listings/tri-state-field";
 import {
   initialCreateListingActionState,
   type CreateListingActionState,
 } from "@/lib/listings/action-state";
 import { createListingAction } from "@/lib/listings/actions";
-import { DEAL_TYPE_LABEL, LAND_TYPE_LABEL, PRICE_UNIT_LABEL } from "@/lib/listings/format";
+import {
+  DEAL_TYPE_LABEL,
+  DOCUMENT_STATUS_LABEL,
+  LAND_TYPE_LABEL,
+  PRICE_UNIT_LABEL,
+  TERRAIN_LABEL,
+  WATER_SOURCE_LABEL,
+} from "@/lib/listings/format";
 import type { DealType, PriceUnit, UploadedListingImageInput } from "@/lib/listings/types";
 import {
   DEAL_TYPES,
   isValidImageFile,
   LAND_TYPES,
+  MAX_CROP_TYPE_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   MAX_IMAGE_SIZE_BYTES,
   MAX_IMAGES,
+  MAX_STRUCTURES_NOTE_LENGTH,
   MAX_TITLE_LENGTH,
   MIN_DESCRIPTION_LENGTH,
   MIN_TITLE_LENGTH,
   PRICE_UNITS,
+  TERRAINS,
+  WATER_SOURCES,
 } from "@/lib/listings/validation";
 import {
   deleteListingImageObjectFromBrowser,
@@ -53,6 +65,18 @@ import { generateUUID } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
 
 const RENT_LEASE_UNITS: PriceUnit[] = PRICE_UNITS.filter((unit) => unit !== "total");
+const SALE_UNITS: PriceUnit[] = ["total", "per_acre"];
+
+/**
+ * Select-item sentinel for the optional water source / terrain / document
+ * status fields' explicit "Not specified" option. Never reaches the server:
+ * `handleCreateListing` below translates it back to an empty string before
+ * building the submission, which `createListingAction` reads as `null`.
+ * Deliberately distinct from the real `document_status` enum value
+ * "not_specified" (see the migration) — this sentinel means "no selection
+ * made", not that enum member.
+ */
+const UNSPECIFIED_SELECT_VALUE = "__unspecified__";
 
 /**
  * Owns the "List Another Property" reset: remounting `ListYourLandFormFields`
@@ -153,8 +177,22 @@ function ListYourLandFormFields({
       "acreage",
       "price",
       "priceUnit",
+      "cropType",
+      "electricityAvailable",
+      "roadAccess",
+      "hasStructures",
+      "structuresNote",
     ]) {
       submission.set(key, String(formData.get(key) ?? ""));
+    }
+    // These three use UNSPECIFIED_SELECT_VALUE as their "Not specified"
+    // item's value (Select needs a real, distinct value to display and
+    // re-select that option) — translate it back to "" here so the server
+    // sees the same "empty means not specified" shape as every other
+    // optional field, never the literal sentinel string.
+    for (const key of ["waterSource", "terrain", "documentStatus"]) {
+      const raw = String(formData.get(key) ?? "");
+      submission.set(key, raw === UNSPECIFIED_SELECT_VALUE ? "" : raw);
     }
     submission.set("listingId", listingId);
     submission.set("uploadedImages", JSON.stringify(uploaded));
@@ -171,6 +209,10 @@ function ListYourLandFormFields({
 
   const [dealType, setDealType] = useState<DealType>("sale");
   const [priceUnit, setPriceUnit] = useState<PriceUnit>("total");
+
+  const [electricityAvailable, setElectricityAvailable] = useState<TriStateValue>("");
+  const [roadAccess, setRoadAccess] = useState<TriStateValue>("");
+  const [hasStructures, setHasStructures] = useState<TriStateValue>("");
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<File[]>([]);
@@ -371,6 +413,106 @@ function ListYourLandFormFields({
 
       <Card>
         <CardContent className="flex flex-col gap-5">
+          <h2 className="font-semibold text-foreground">Land &amp; agricultural details</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="listing-cropType">Crop / Plantation (optional)</Label>
+              <Input
+                id="listing-cropType"
+                name="cropType"
+                maxLength={MAX_CROP_TYPE_LENGTH}
+                placeholder="e.g. Coffee, Arecanut, Coconut"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="listing-waterSource">Water Source</Label>
+              <Select name="waterSource" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+                <SelectTrigger id="listing-waterSource" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={UNSPECIFIED_SELECT_VALUE}>Not specified</SelectItem>
+                  {WATER_SOURCES.map((source) => (
+                    <SelectItem key={source} value={source}>
+                      {WATER_SOURCE_LABEL[source]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <TriStateField
+              legend="Electricity available?"
+              name="electricityAvailable"
+              value={electricityAvailable}
+              onValueChange={setElectricityAvailable}
+            />
+            <TriStateField
+              legend="Road access?"
+              name="roadAccess"
+              value={roadAccess}
+              onValueChange={setRoadAccess}
+            />
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="listing-terrain">Terrain</Label>
+              <Select name="terrain" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+                <SelectTrigger id="listing-terrain" className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={UNSPECIFIED_SELECT_VALUE}>Not specified</SelectItem>
+                  {TERRAINS.map((terrain) => (
+                    <SelectItem key={terrain} value={terrain}>
+                      {TERRAIN_LABEL[terrain]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <TriStateField
+              legend="Existing structures?"
+              name="hasStructures"
+              value={hasStructures}
+              onValueChange={setHasStructures}
+            />
+
+            {hasStructures === "true" && (
+              <div className="flex flex-col gap-1.5 sm:col-span-2">
+                <Label htmlFor="listing-structuresNote">Structures details (optional)</Label>
+                <Textarea
+                  id="listing-structuresNote"
+                  name="structuresNote"
+                  maxLength={MAX_STRUCTURES_NOTE_LENGTH}
+                  rows={2}
+                  placeholder="Farmhouse, storage shed and workers' quarters"
+                />
+              </div>
+            )}
+
+            <div className="flex flex-col gap-1.5 sm:col-span-2">
+              <Label htmlFor="listing-documentStatus">Land documents</Label>
+              <Select name="documentStatus" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+                <SelectTrigger id="listing-documentStatus" className="w-full sm:w-1/2">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={UNSPECIFIED_SELECT_VALUE}>Not specified</SelectItem>
+                  <SelectItem value="patta_rtc">{DOCUMENT_STATUS_LABEL.patta_rtc}</SelectItem>
+                  <SelectItem value="sale_deed">{DOCUMENT_STATUS_LABEL.sale_deed}</SelectItem>
+                  <SelectItem value="other">{DOCUMENT_STATUS_LABEL.other}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Seller-declared information. AgriLand does not verify land documents.
+              </p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardContent className="flex flex-col gap-5">
           <h2 className="font-semibold text-foreground">Size &amp; price</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -400,29 +542,25 @@ function ListYourLandFormFields({
                   step="any"
                   required
                   placeholder="9500000"
-                  className={dealType === "sale" ? "w-full" : undefined}
                 />
-                {dealType !== "sale" && (
-                  <Select
-                    name="priceUnit"
-                    value={priceUnit}
-                    onValueChange={(value) => {
-                      if (value) setPriceUnit(value);
-                    }}
-                  >
-                    <SelectTrigger className="w-36 shrink-0" aria-label="Price unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {RENT_LEASE_UNITS.map((unit) => (
-                        <SelectItem key={unit} value={unit}>
-                          {PRICE_UNIT_LABEL[unit]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-                {dealType === "sale" && <input type="hidden" name="priceUnit" value="total" />}
+                <Select
+                  name="priceUnit"
+                  value={priceUnit}
+                  onValueChange={(value) => {
+                    if (value) setPriceUnit(value);
+                  }}
+                >
+                  <SelectTrigger className="w-36 shrink-0" aria-label="Price unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(dealType === "sale" ? SALE_UNITS : RENT_LEASE_UNITS).map((unit) => (
+                      <SelectItem key={unit} value={unit}>
+                        {PRICE_UNIT_LABEL[unit]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
