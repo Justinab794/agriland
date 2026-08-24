@@ -178,7 +178,12 @@ export function MobileBottomNav({
     router.prefetch("/account");
   }, [isAuthenticated, router]);
 
-  const isListingDetail = /^\/listings\/[^/]+$/.test(pathname);
+  // Matches both /listings/[slug] (mock) and /listings/view/[id] (real) —
+  // Batch 4 gives the real page its own fixed bottom action bar too (see
+  // RealListingViewPage), so it now needs the same suppression its mock
+  // sibling already had, for the same reason: stacking two fixed-bottom bars
+  // would cover each other.
+  const isListingDetail = /^\/listings\/(view\/)?[^/]+$/.test(pathname);
   if (isListingDetail) {
     return null;
   }

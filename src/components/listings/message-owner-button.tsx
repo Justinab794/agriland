@@ -32,9 +32,12 @@ import { getOrCreateConversationForListing } from "@/lib/messaging/actions";
 export function MessageOwnerButton({
   listingId,
   isAuthenticated,
+  variant = "outline",
 }: {
   listingId: string;
   isAuthenticated: boolean;
+  /** Visual only — every existing call site keeps the previous "outline" look. */
+  variant?: "outline" | "default";
 }) {
   const requireAuth = useRequireAuth();
   const router = useRouter();
@@ -59,7 +62,7 @@ export function MessageOwnerButton({
   return (
     <Button
       type="button"
-      variant="outline"
+      variant={variant}
       onClick={handleClick}
       disabled={pending}
       className="w-full gap-1.5"

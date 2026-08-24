@@ -115,3 +115,12 @@ export function formatLocationRecord(
     .filter(Boolean)
     .join(", ");
 }
+
+/** Absolute "listed on" date for the property detail page, e.g. "24 Aug 2026". */
+export function formatPostedDate(createdAt: string): string {
+  return new Date(createdAt).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}

@@ -1,25 +1,32 @@
-import { MapPin } from "lucide-react";
+import { MapPin, Sprout } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
+import { BookmarkButton } from "@/components/listings/bookmark-button";
 import { ContactOwnerPanel } from "@/components/listings/contact-owner-panel";
 import { ImageGallery } from "@/components/listings/image-gallery";
+import { MessageOwnerButton } from "@/components/listings/message-owner-button";
 import { ReportListingDialog } from "@/components/listings/report-listing-dialog";
 import { ReportOwnerDialog } from "@/components/listings/report-owner-dialog";
 import { ShareListingButton } from "@/components/listings/share-listing-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   DEAL_TYPE_LABEL,
+  DOCUMENT_STATUS_LABEL,
   formatLocationRecord,
+  formatPostedDate,
   formatPriceRecord,
   formatSize,
   LAND_TYPE_LABEL,
+  TERRAIN_LABEL,
+  WATER_SOURCE_LABEL,
 } from "@/lib/listings/format";
 import { getListingById, getListingImages } from "@/lib/listings/queries";
-import type { ListingStatus } from "@/lib/listings/types";
+import type { ListingRecord, ListingStatus } from "@/lib/listings/types";
 import { getPublicDisplayName } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 import { cn } from "@/lib/utils";
@@ -38,6 +45,55 @@ export const metadata: Metadata = {
   title: "Listing",
 };
 
+/** Compact property facts — only ever built from fields every listing already has. */
+function buildOverviewItems(listing: ListingRecord): { label: string; value: string }[] {
+  return [
+    { label: "Land Type", value: LAND_TYPE_LABEL[listing.landType] },
+    { label: "Deal Type", value: DEAL_TYPE_LABEL[listing.dealType] },
+    { label: "Area", value: formatSize(listing.acreage) },
+    { label: "Price", value: formatPriceRecord(listing) },
+    { label: "Listed", value: formatPostedDate(listing.createdAt) },
+  ];
+}
+
+/**
+ * Agricultural attributes (Phase 4B/Batch 4) — every field is optional, so
+ * each is only pushed onto the list when the seller actually set it. A
+ * listing with none of these set renders no rows at all, and the caller
+ * omits the whole section rather than showing an empty card (see
+ * `docs/PRODUCT.md`'s "Not specified" input-only convention — that wording
+ * belongs to the List Your Land form, not this public-facing page).
+ * `document_status` treats the DB's own "not_specified" enum member the
+ * same as `null` here, since neither means the seller actually chose one.
+ */
+function buildAgriculturalItems(listing: ListingRecord): { label: string; value: string }[] {
+  const items: { label: string; value: string }[] = [];
+
+  if (listing.cropType) items.push({ label: "Crop / Plantation", value: listing.cropType });
+  if (listing.waterSource) {
+    items.push({ label: "Water Source", value: WATER_SOURCE_LABEL[listing.waterSource] });
+  }
+  if (listing.electricityAvailable !== null) {
+    items.push({
+      label: "Electricity",
+      value: listing.electricityAvailable ? "Available" : "Not available",
+    });
+  }
+  if (listing.roadAccess !== null) {
+    items.push({ label: "Road Access", value: listing.roadAccess ? "Yes" : "No" });
+  }
+  if (listing.terrain) items.push({ label: "Terrain", value: TERRAIN_LABEL[listing.terrain] });
+  if (listing.hasStructures !== null) {
+    items.push({ label: "Existing Structures", value: listing.hasStructures ? "Yes" : "No" });
+  }
+  if (listing.structuresNote) items.push({ label: "Structures", value: listing.structuresNote });
+  if (listing.documentStatus && listing.documentStatus !== "not_specified") {
+    items.push({ label: "Land Documents", value: DOCUMENT_STATUS_LABEL[listing.documentStatus] });
+  }
+
+  return items;
+}
+
 /**
  * Real-listing detail view (Phase 2B) — deliberately a separate, simpler
  * page rather than an extension of /listings/[slug]. That route's rich
@@ -48,8 +104,9 @@ export const metadata: Metadata = {
  * `public.enquiries`) are both real — see `ContactOwnerPanel`. As of
  * Phase 2F, non-owners can also report the listing or its owner for
  * reactive admin review — see `ReportListingDialog` / `ReportOwnerDialog`.
- * This page still shows only what a
- * real listing actually has.
+ * Batch 4 (Phase 4B) redesigns the presentation and adds the agricultural
+ * details section above — it still shows only what a real listing actually
+ * has, and every query below is unchanged from before this batch.
  */
 export default async function RealListingViewPage({
   params,
@@ -84,70 +141,127 @@ export default async function RealListingViewPage({
     }
   }
 
+  const overviewItems = buildOverviewItems(listing);
+  const agriculturalItems = buildAgriculturalItems(listing);
+  const showDocumentDisclaimer =
+    listing.documentStatus !== null && listing.documentStatus !== "not_specified";
+  const shareText = `${listing.title} — ${formatPriceRecord(listing)}, ${formatLocationRecord(listing)}`;
+
   return (
     <>
-      <main className="flex-1 py-8">
-        <Container className="mx-auto flex max-w-3xl flex-col gap-6">
+      <main className={cn("flex-1 py-6 sm:py-10", !isOwner && "pb-24 lg:pb-10")}>
+        <Container className="flex flex-col gap-5">
           {isOwner && (
-            <div className="flex items-center justify-between rounded-lg border border-border/80 bg-muted/50 px-4 py-2.5 text-sm">
-              <span className="text-muted-foreground">This is your listing.</span>
+            <div className="flex items-center justify-between rounded-xl border border-border/80 bg-muted/50 px-4 py-3">
+              <span className="text-sm font-medium text-foreground">This is your listing</span>
               <Badge variant="secondary">{STATUS_LABEL[listing.status]}</Badge>
             </div>
           )}
 
           <ImageGallery images={images.map((image) => image.imageUrl)} title={listing.title} />
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge>{DEAL_TYPE_LABEL[listing.dealType]}</Badge>
-              <Badge variant="secondary">{LAND_TYPE_LABEL[listing.landType]}</Badge>
-            </div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              {listing.title}
-            </h1>
-            <p className="flex items-center gap-1.5 text-muted-foreground">
-              <MapPin className="size-4" aria-hidden="true" />
-              {formatLocationRecord(listing)}
-            </p>
-            <div className="flex flex-wrap items-center gap-4">
-              <span className="text-lg font-semibold text-foreground">
-                {formatPriceRecord(listing)}
-              </span>
-              <span className="text-muted-foreground">{formatSize(listing.acreage)}</span>
-            </div>
-          </div>
+          <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>{DEAL_TYPE_LABEL[listing.dealType]}</Badge>
+                  <Badge variant="secondary">{LAND_TYPE_LABEL[listing.landType]}</Badge>
+                </div>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  {listing.title}
+                </h1>
+                <p className="flex items-center gap-1.5 text-muted-foreground">
+                  <MapPin className="size-4 shrink-0" aria-hidden="true" />
+                  {formatLocationRecord(listing)}
+                </p>
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <span className="text-2xl font-bold text-foreground">
+                    {formatPriceRecord(listing)}
+                  </span>
+                  <span className="text-muted-foreground">{formatSize(listing.acreage)}</span>
+                </div>
+              </div>
 
-          <div className="border-t border-border/80 pt-6">
-            <h2 className="mb-2 font-semibold text-foreground">Description</h2>
-            <p className="whitespace-pre-line text-muted-foreground">{listing.description}</p>
-          </div>
+              <Card>
+                <CardContent className="flex flex-col gap-4">
+                  <h2 className="font-semibold text-foreground">Property Overview</h2>
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-4 sm:grid-cols-3">
+                    {overviewItems.map((item) => (
+                      <div key={item.label} className="flex flex-col gap-0.5">
+                        <span className="text-xs text-muted-foreground">{item.label}</span>
+                        <span className="text-sm font-medium text-foreground">{item.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
 
-          {!isOwner && (
-            <div className="border-t border-border/80 pt-6">
-              <ContactOwnerPanel
-                listingId={listing.id}
-                isAuthenticated={isAuthenticated}
-                ownerDisplayName={ownerDisplayName}
-              />
+              {agriculturalItems.length > 0 && (
+                <Card>
+                  <CardContent className="flex flex-col gap-1">
+                    <h2 className="mb-3 flex items-center gap-2 font-semibold text-foreground">
+                      <Sprout className="size-4 text-primary" aria-hidden="true" />
+                      Land &amp; Agricultural Details
+                    </h2>
+                    <dl className="flex flex-col divide-y divide-border/60">
+                      {agriculturalItems.map((item) => (
+                        <div
+                          key={item.label}
+                          className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                        >
+                          <dt className="text-sm text-muted-foreground">{item.label}</dt>
+                          <dd className="text-right text-sm font-medium text-foreground">
+                            {item.value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                    {showDocumentDisclaimer && (
+                      <p className="mt-3 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+                        Seller-declared information. AgriLand does not verify land documents.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              <Card>
+                <CardContent className="flex flex-col gap-2">
+                  <h2 className="font-semibold text-foreground">Description</h2>
+                  <p className="whitespace-pre-line text-muted-foreground">
+                    {listing.description}
+                  </p>
+                </CardContent>
+              </Card>
             </div>
-          )}
 
-          <div className="flex flex-col gap-3 border-t border-border/80 pt-6 sm:flex-row">
-            <ShareListingButton
-              title={listing.title}
-              shareText={`${listing.title} — ${formatPriceRecord(listing)}, ${formatLocationRecord(listing)}`}
-            />
-            <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "flex-1")}>
-              Back to Marketplace
-            </Link>
-            {isOwner && (
-              <Link
-                href="/account"
-                className={cn(buttonVariants({ variant: "ghost" }), "flex-1")}
-              >
-                My Listings
-              </Link>
-            )}
+            <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+              {!isOwner && (
+                <ContactOwnerPanel
+                  listingId={listing.id}
+                  isAuthenticated={isAuthenticated}
+                  ownerDisplayName={ownerDisplayName}
+                />
+              )}
+
+              <div className="flex flex-col gap-2">
+                <ShareListingButton title={listing.title} shareText={shareText} />
+                <Link
+                  href="/"
+                  className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                >
+                  Back to Marketplace
+                </Link>
+                {isOwner && (
+                  <Link
+                    href="/account"
+                    className={cn(buttonVariants({ variant: "ghost" }), "w-full")}
+                  >
+                    My Listings
+                  </Link>
+                )}
+              </div>
+            </div>
           </div>
 
           {!isOwner && (
@@ -158,6 +272,30 @@ export default async function RealListingViewPage({
           )}
         </Container>
       </main>
+
+      {/* Mobile sticky action bar — non-owner only. Suppresses the global
+          MobileBottomNav on this route (see mobile-bottom-nav.tsx) instead
+          of stacking on top of it, the same treatment /listings/[slug]
+          already uses for its own sticky bar. Bookmark and Share are safe
+          to render a second time here (neither carries the page's single
+          `ResumePendingAction` instance, which stays inside
+          `ContactOwnerPanel` above — see MessageOwnerButton's own doc
+          comment on why it deliberately avoids that too), so this bar and
+          the seller panel above never fight over the same auth-resume
+          state. */}
+      {!isOwner && (
+        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-2 border-t border-border/80 bg-background/95 p-3 [padding-bottom:calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
+          <BookmarkButton slug={listing.id} isAuthenticated={isAuthenticated} size="icon" />
+          <ShareListingButton title={listing.title} shareText={shareText} />
+          <div className="flex-1">
+            <MessageOwnerButton
+              listingId={listing.id}
+              isAuthenticated={isAuthenticated}
+              variant="default"
+            />
+          </div>
+        </div>
+      )}
     </>
   );
 }
