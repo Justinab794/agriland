@@ -103,9 +103,12 @@ export async function SimilarProperties({
         </Link>
       </div>
 
-      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+      <div className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 sm:mx-0 sm:grid sm:snap-none sm:grid-cols-3 sm:gap-5 sm:overflow-visible sm:pb-0 lg:grid-cols-4">
         {recommendations.map((listing) => (
-          <div key={listing.id} className="w-56 shrink-0 snap-start sm:w-auto">
+          <div
+            key={listing.id}
+            className="w-48 shrink-0 snap-start first:ml-4 last:mr-4 sm:w-auto sm:first:ml-0 sm:last:mr-0"
+          >
             <ListingCard
               listing={realListingToCardView(listing)}
               isAuthenticated={isAuthenticated}
