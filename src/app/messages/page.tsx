@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ConversationList, type ConversationListItem } from "@/components/messaging/conversation-list";
 import { getUnreadMessageCounts, getUserConversations } from "@/lib/messaging/queries";
 import { getPublicDisplayName } from "@/lib/profiles/queries";
@@ -58,7 +56,6 @@ export default async function MessagesPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-8 sm:py-10">
         <Container className="mx-auto flex max-w-md flex-col gap-6">
           <div>
@@ -71,7 +68,6 @@ export default async function MessagesPage() {
           <ConversationList items={items} currentUserId={user.id} />
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

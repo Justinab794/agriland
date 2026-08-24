@@ -5,8 +5,6 @@ import { CategoryShortcuts } from "@/components/home/category-shortcuts";
 import { HomeSearchBar } from "@/components/home/home-search-bar";
 import { ProductRatesSection } from "@/components/home/product-rates-section";
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ListingCarousel } from "@/components/listings/listing-carousel";
 import { ListYourLandCta } from "@/components/listings/list-your-land-cta";
 import { ResumePendingAction } from "@/components/listings/resume-pending-action";
@@ -42,7 +40,6 @@ export default async function Home() {
 
   return (
     <>
-      <SiteHeader />
       <Suspense fallback={null}>
         <ResumePendingAction />
       </Suspense>
@@ -111,7 +108,6 @@ export default async function Home() {
           </Container>
         </section>
       </main>
-      <SiteFooter />
     </>
   );
 }

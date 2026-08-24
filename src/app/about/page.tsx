@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { Landmark, Sparkles, Target } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 
 export const metadata: Metadata = {
   title: "About Us",
@@ -24,7 +22,6 @@ const WHAT_WE_ARE_BUILDING = [
 export default function AboutPage() {
   return (
     <>
-      <SiteHeader />
       <main className="flex-1">
         <section className="bg-primary/5 py-10 sm:py-16">
           <Container className="flex flex-col gap-4 sm:gap-5">
@@ -127,7 +124,6 @@ export default function AboutPage() {
           </Container>
         </section>
       </main>
-      <SiteFooter />
     </>
   );
 }

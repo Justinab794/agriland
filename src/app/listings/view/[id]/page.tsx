@@ -4,8 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ContactOwnerPanel } from "@/components/listings/contact-owner-panel";
 import { ImageGallery } from "@/components/listings/image-gallery";
 import { ReportListingDialog } from "@/components/listings/report-listing-dialog";
@@ -88,7 +86,6 @@ export default async function RealListingViewPage({
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-8">
         <Container className="mx-auto flex max-w-3xl flex-col gap-6">
           {isOwner && (
@@ -161,7 +158,6 @@ export default async function RealListingViewPage({
           )}
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

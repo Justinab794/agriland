@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { Briefcase } from "lucide-react";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Badge } from "@/components/ui/badge";
 
 export const metadata: Metadata = {
@@ -17,7 +15,6 @@ export const metadata: Metadata = {
 export default function CareersPage() {
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-16 sm:py-24">
         <Container className="flex flex-col items-center gap-4 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary">
@@ -35,7 +32,6 @@ export default function CareersPage() {
           </p>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

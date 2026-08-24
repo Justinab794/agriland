@@ -4,8 +4,6 @@ import { redirect } from "next/navigation";
 
 import { AuthTabs } from "@/components/auth/auth-tabs";
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import {
   Card,
   CardContent,
@@ -27,7 +25,6 @@ export default async function SignupPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex flex-1 items-center justify-center py-16">
         <Container className="flex justify-center">
           <Card className="w-full max-w-sm">
@@ -52,7 +49,6 @@ export default async function SignupPage() {
           </Card>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

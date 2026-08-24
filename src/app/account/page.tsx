@@ -5,8 +5,6 @@ import { ProfileForm } from "@/components/account/profile-form";
 import { OwnerEnquiries } from "@/components/account/owner-enquiries";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -51,7 +49,6 @@ export default async function AccountPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-16">
         <Container className="mx-auto flex max-w-md flex-col gap-6">
           <Card>
@@ -90,7 +87,6 @@ export default async function AccountPage() {
           </Card>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

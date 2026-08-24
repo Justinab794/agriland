@@ -3,8 +3,6 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ArchiveListingButton } from "@/components/listings/archive-listing-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -53,7 +51,6 @@ export default async function MyListingsPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-8 sm:py-10">
         <Container className="mx-auto flex max-w-md flex-col gap-6">
           <div>
@@ -107,7 +104,6 @@ export default async function MyListingsPage() {
           </Card>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

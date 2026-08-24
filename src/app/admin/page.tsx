@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ReportList } from "@/components/admin/report-list";
 import {
   Card,
@@ -51,7 +49,6 @@ export default async function AdminPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-8 sm:py-10">
         <Container className="mx-auto flex max-w-3xl flex-col gap-6">
           <div>
@@ -80,7 +77,6 @@ export default async function AdminPage() {
           </Card>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

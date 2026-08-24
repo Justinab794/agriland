@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { SavedListings } from "@/components/listings/saved-listings";
 import { getSavedListingsForUser } from "@/lib/listings/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
@@ -34,7 +32,6 @@ export default async function SavedPage() {
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 py-8 sm:py-10">
         <Container className="flex flex-col gap-6">
           <div>
@@ -54,7 +51,6 @@ export default async function SavedPage() {
           )}
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

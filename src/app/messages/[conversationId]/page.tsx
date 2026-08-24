@@ -5,7 +5,6 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { SiteHeader } from "@/components/layout/site-header";
 import { MessageThread } from "@/components/messaging/message-thread";
 import { formatPriceRecord } from "@/lib/listings/format";
 import { getListingById, getListingImages } from "@/lib/listings/queries";
@@ -32,11 +31,13 @@ export const metadata: Metadata = {
  *
  * Phase 3B-6: WhatsApp-style pinned layout — `<main>` is given a real
  * bounded height (`100dvh` minus `SiteHeader`'s own `h-14 md:h-20`, so
- * there is no ancestor left unconstrained for the page to grow into), and
- * `<SiteFooter/>` is intentionally not rendered on this page: a chat
- * screen has no room in its height budget for a marketing footer. Only
- * `MessageThread`'s inner message list scrolls — see its own `min-h-0`
- * wrapper there.
+ * there is no ancestor left unconstrained for the page to grow into). The
+ * footer is skipped on this route specifically — see
+ * `ConditionalSiteFooter` (Phase 3B-8, mounted from the root layout) — a
+ * chat screen has no room in its height budget for a marketing footer.
+ * Only `MessageThread`'s inner message list scrolls — see its own
+ * `min-h-0` wrapper there. `SiteHeader` itself is now rendered by the root
+ * layout (Phase 3B-8), not this page — only `<main>` remains here.
  */
 export default async function ConversationPage({
   params,
@@ -78,7 +79,6 @@ export default async function ConversationPage({
 
   return (
     <>
-      <SiteHeader />
       {/*
         Bounded to exactly the viewport height minus SiteHeader's own bar
         (h-14 mobile / h-20 desktop, see header-shell.tsx), so this is the

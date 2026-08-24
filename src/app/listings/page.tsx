@@ -2,8 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ActiveFilterChips } from "@/components/listings/active-filter-chips";
 import { FilterSidebar } from "@/components/listings/filter-sidebar";
 import { ListingGrid } from "@/components/listings/listing-grid";
@@ -46,7 +44,6 @@ export default async function ListingsPage({
 
   return (
     <>
-      <SiteHeader />
       <Suspense fallback={null}>
         <ResumePendingAction />
       </Suspense>
@@ -87,7 +84,6 @@ export default async function ListingsPage({
           </div>
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

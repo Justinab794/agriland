@@ -4,8 +4,6 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
-import { SiteFooter } from "@/components/layout/site-footer";
-import { SiteHeader } from "@/components/layout/site-header";
 import { ImageGallery } from "@/components/listings/image-gallery";
 import { ListingCard } from "@/components/listings/listing-card";
 import { ListingDetailActions } from "@/components/listings/listing-detail-actions";
@@ -68,7 +66,6 @@ export default async function ListingDetailPage({
 
   return (
     <>
-      <SiteHeader />
       <main className="flex-1 pb-24 lg:pb-12">
         <Container className="py-8">
           <div className="grid gap-8 lg:grid-cols-[1fr_340px]">
@@ -151,7 +148,6 @@ export default async function ListingDetailPage({
           )}
         </Container>
       </main>
-      <SiteFooter />
     </>
   );
 }

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
+import { ConditionalSiteFooter } from "@/components/layout/conditional-site-footer";
+import { SiteHeader } from "@/components/layout/site-header";
 import { AppProviders } from "@/components/providers/app-providers";
 import { siteConfig } from "@/config/site";
 
@@ -40,6 +42,23 @@ export const metadata: Metadata = {
   },
 };
 
+/**
+ * Phase 3B-8: `SiteHeader` (which itself renders `MobileBottomNav`) and
+ * `ConditionalSiteFooter` moved here from being independently rendered by
+ * all 16 `page.tsx` files. Next.js's Partial Rendering only skips
+ * re-fetching/re-rendering a segment across client-side navigations for
+ * actual `layout.tsx` segments — a component merely invoked inside
+ * `page.tsx` is indistinguishable from page content, so it was fully
+ * re-executing (including `getAuthUser()`, the admin-status check, and the
+ * unread-message-count lookup) on every single navigation. Mounting it
+ * here instead means it only re-runs when this layout actually needs to
+ * (initial load, or a Server Action `redirect()` — see
+ * `src/lib/auth/actions.ts` — which invalidates the Router Cache for the
+ * destination and forces a fresh render regardless), not on every route
+ * change. Purely structural: same components, same props, same auth
+ * boundary — see `site-header.tsx` and `conditional-site-footer.tsx` for
+ * what didn't change.
+ */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -47,7 +66,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <AppProviders>{children}</AppProviders>
+        <AppProviders>
+          <SiteHeader />
+          {children}
+          <ConditionalSiteFooter />
+        </AppProviders>
       </body>
     </html>
   );
