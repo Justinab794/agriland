@@ -286,6 +286,13 @@ export interface ListingRecordWithImages extends ListingRecord {
 export async function searchPublishedListings(
   filters: ListingFilters = {},
   sort: SortOption = "newest",
+  /** Optional cap on the listings query (not the images query, which is
+   *  always scoped to exactly the returned listings either way). Omitted
+   *  by every existing caller today — `/listings` and the homepage still
+   *  get the full unbounded result set, unchanged. Added for
+   *  `SimilarProperties` (Phase 3G), which only ever needs a small pool to
+   *  rank client-side, not every published listing. */
+  limit?: number,
 ): Promise<ListingRecordWithImages[]> {
   const supabase = await createClient();
   let query = supabase.from("listings").select().eq("status", "published");
@@ -322,6 +329,8 @@ export async function searchPublishedListings(
       query = query.order("created_at", { ascending: false });
       break;
   }
+
+  if (limit !== undefined) query = query.limit(limit);
 
   const { data: listingRows, error } = await query;
   if (error) throw error;

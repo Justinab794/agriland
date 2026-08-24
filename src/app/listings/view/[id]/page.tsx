@@ -2,6 +2,7 @@ import { ClipboardList, Home, MapPin, Sprout } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { Container } from "@/components/layout/container";
 import { BookmarkButton } from "@/components/listings/bookmark-button";
@@ -11,6 +12,7 @@ import { MessageOwnerButton } from "@/components/listings/message-owner-button";
 import { ReportListingDialog } from "@/components/listings/report-listing-dialog";
 import { ReportOwnerDialog } from "@/components/listings/report-owner-dialog";
 import { ShareListingButton } from "@/components/listings/share-listing-button";
+import { SimilarProperties } from "@/components/listings/similar-properties";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -326,6 +328,17 @@ export default async function RealListingViewPage({
               <ReportOwnerDialog ownerId={listing.ownerId} isAuthenticated={isAuthenticated} />
             </div>
           )}
+
+          <Suspense fallback={null}>
+            <SimilarProperties
+              currentListingId={listing.id}
+              district={listing.district}
+              state={listing.state}
+              dealType={listing.dealType}
+              landType={listing.landType}
+              isAuthenticated={isAuthenticated}
+            />
+          </Suspense>
         </Container>
       </main>
 
