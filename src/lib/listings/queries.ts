@@ -472,6 +472,13 @@ export async function addListingImage(
   return mapListingImageRow(data);
 }
 
+/** Removes one listing image row (Phase 4B — Edit Listing). RLS requires the caller to own the parent listing; does not touch Storage — see `deleteListingImageObject`/`listingImagePathFromUrl` for that. */
+export async function deleteListingImage(imageId: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("listing_images").delete().eq("id", imageId);
+  if (error) throw error;
+}
+
 /** Creates a listing. `input.ownerId` must match the caller's `auth.uid()` — RLS rejects it otherwise. `input.id`, if given, is used as-is instead of the column's `gen_random_uuid()` default (see `NewListingInput`). */
 export async function createListing(input: NewListingInput): Promise<ListingRecord> {
   const supabase = await createClient();

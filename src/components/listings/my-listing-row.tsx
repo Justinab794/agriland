@@ -45,13 +45,17 @@ export const STATUS_BADGE_VARIANT: Record<
  * status/owner actions) and are intentionally not reused here — this row
  * needs different actions and a status badge those don't carry.
  *
- * Edit is deliberately absent: no `/listings/.../edit` route exists yet
- * (Phase 4B). Archive reuses the existing, unmodified
- * `ArchiveListingButton`/`archiveListingAction` — no new mutation.
+ * Edit (Phase 4B) links to the real, server-protected
+ * `/my-listings/[id]/edit` route — hidden for archived listings, which
+ * aren't editable (see that route's own doc comment for why). Archive
+ * reuses the existing, unmodified `ArchiveListingButton`/
+ * `archiveListingAction` — no new mutation.
  */
 export function MyListingRow({ listing }: { listing: ListingRecordWithImages }) {
   const coverImage = listing.images[0]?.imageUrl ?? null;
   const viewHref = `/listings/view/${listing.id}`;
+  const editHref = `/my-listings/${listing.id}/edit`;
+  const isArchived = listing.status === "archived";
 
   return (
     <div className="flex gap-3 rounded-xl border border-border/80 bg-card p-3 ring-1 ring-foreground/5 sm:gap-4 sm:p-4">
@@ -99,10 +103,17 @@ export function MyListingRow({ listing }: { listing: ListingRecordWithImages }) 
       </div>
 
       <div className="flex shrink-0 flex-col items-end justify-between gap-2">
-        <Link href={viewHref} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-          View
-        </Link>
-        {listing.status !== "archived" && <ArchiveListingButton listingId={listing.id} />}
+        <div className="flex items-center gap-1.5">
+          <Link href={viewHref} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+            View
+          </Link>
+          {!isArchived && (
+            <Link href={editHref} className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
+              Edit
+            </Link>
+          )}
+        </div>
+        {!isArchived && <ArchiveListingButton listingId={listing.id} />}
       </div>
     </div>
   );

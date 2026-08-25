@@ -40,7 +40,7 @@ import {
   initialCreateListingActionState,
   type CreateListingActionState,
 } from "@/lib/listings/action-state";
-import { createListingAction } from "@/lib/listings/actions";
+import { createListingAction, updateListingAction } from "@/lib/listings/actions";
 import {
   DEAL_TYPE_LABEL,
   DOCUMENT_STATUS_LABEL,
@@ -49,7 +49,13 @@ import {
   TERRAIN_LABEL,
   WATER_SOURCE_LABEL,
 } from "@/lib/listings/format";
-import type { DealType, PriceUnit, UploadedListingImageInput } from "@/lib/listings/types";
+import type {
+  DealType,
+  ListingImageRecord,
+  ListingRecord,
+  PriceUnit,
+  UploadedListingImageInput,
+} from "@/lib/listings/types";
 import {
   DEAL_TYPES,
   isValidImageFile,
@@ -87,18 +93,69 @@ const SALE_UNITS: PriceUnit[] = ["total", "per_acre"];
  */
 const UNSPECIFIED_SELECT_VALUE = "__unspecified__";
 
+/** Plain text/JSON fields both create and edit submit identically — see `handleCreateListing`/`handleUpdateListing`. */
+const BASIC_SUBMISSION_KEYS = [
+  "title",
+  "description",
+  "dealType",
+  "landType",
+  "state",
+  "district",
+  "village",
+  "locality",
+  "acreage",
+  "price",
+  "priceUnit",
+  "cropType",
+  "electricityAvailable",
+  "roadAccess",
+  "hasStructures",
+  "structuresNote",
+  "latitude",
+  "longitude",
+];
+
+/** Select fields using UNSPECIFIED_SELECT_VALUE as their sentinel — translated back to "" before submission. */
+const SELECT_SENTINEL_KEYS = ["waterSource", "terrain", "documentStatus"];
+
+/** `null`/`undefined` (not specified) → the tri-state wire value the form/server already agree on. */
+function triStateFromBoolean(value: boolean | null | undefined): TriStateValue {
+  if (value === true) return "true";
+  if (value === false) return "false";
+  return "";
+}
+
 /**
  * Owns the "List Another Property" reset: remounting `ListYourLandFormFields`
  * with a fresh `key` gives it a brand-new `useActionState` and local state,
  * which is simpler and safer than trying to manually clear every field
- * (including the file input) after a successful submission.
+ * (including the file input) after a successful submission. In edit mode
+ * (Phase 4B) that reset is simply never triggered — there's no "edit
+ * another property" action — so this wrapper stays the same for both modes.
  */
-export function ListYourLandForm({ ownerId }: { ownerId: string }) {
+export function ListYourLandForm({
+  ownerId,
+  mode = "create",
+  listingId,
+  initialListing,
+  initialImages,
+}: {
+  ownerId: string;
+  mode?: "create" | "edit";
+  /** Required when `mode === "edit"` — the listing being edited. */
+  listingId?: string;
+  initialListing?: ListingRecord;
+  initialImages?: ListingImageRecord[];
+}) {
   const [formInstance, setFormInstance] = useState(0);
   return (
     <ListYourLandFormFields
       key={formInstance}
       ownerId={ownerId}
+      mode={mode}
+      listingId={listingId}
+      initialListing={initialListing}
+      initialImages={initialImages}
       onListAnother={() => setFormInstance((n) => n + 1)}
     />
   );
@@ -106,11 +163,20 @@ export function ListYourLandForm({ ownerId }: { ownerId: string }) {
 
 function ListYourLandFormFields({
   ownerId,
+  mode,
+  listingId,
+  initialListing,
+  initialImages,
   onListAnother,
 }: {
   ownerId: string;
+  mode: "create" | "edit";
+  listingId?: string;
+  initialListing?: ListingRecord;
+  initialImages?: ListingImageRecord[];
   onListAnother: () => void;
 }) {
+  const isEdit = mode === "edit";
   // "uploading" / "creating" only exists to give SubmitButton a more
   // accurate pendingText than a single generic label across the whole
   // upload-then-create sequence below — useFormStatus()'s own `pending`
@@ -118,6 +184,17 @@ function ListYourLandFormFields({
   // correctly, since the form's action is this whole async function, not
   // just the final createListingAction call.
   const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "creating">("idle");
+
+  // Edit mode only (Phase 4B) — the listing's images already in Storage/DB.
+  // Declared here, ahead of handleCreateListing/handleUpdateListing below,
+  // so both can close over them safely (a hook declared later in this
+  // component is still in the temporal dead zone at the point those
+  // functions are *defined*, even though they're only ever *called* well
+  // after render — the linter flags the declaration order regardless).
+  // `removedImageIds` is staged client-side only; nothing is actually
+  // deleted until the form is submitted (see handleUpdateListing).
+  const [existingImages, setExistingImages] = useState<ListingImageRecord[]>(initialImages ?? []);
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
 
   /**
    * The form's actual `action`. Not `createListingAction` itself — this
@@ -174,26 +251,7 @@ function ListYourLandFormFields({
 
     setUploadPhase("creating");
     const submission = new FormData();
-    for (const key of [
-      "title",
-      "description",
-      "dealType",
-      "landType",
-      "state",
-      "district",
-      "village",
-      "locality",
-      "acreage",
-      "price",
-      "priceUnit",
-      "cropType",
-      "electricityAvailable",
-      "roadAccess",
-      "hasStructures",
-      "structuresNote",
-      "latitude",
-      "longitude",
-    ]) {
+    for (const key of BASIC_SUBMISSION_KEYS) {
       submission.set(key, String(formData.get(key) ?? ""));
     }
     // These three use UNSPECIFIED_SELECT_VALUE as their "Not specified"
@@ -201,7 +259,7 @@ function ListYourLandFormFields({
     // re-select that option) — translate it back to "" here so the server
     // sees the same "empty means not specified" shape as every other
     // optional field, never the literal sentinel string.
-    for (const key of ["waterSource", "terrain", "documentStatus"]) {
+    for (const key of SELECT_SENTINEL_KEYS) {
       const raw = String(formData.get(key) ?? "");
       submission.set(key, raw === UNSPECIFIED_SELECT_VALUE ? "" : raw);
     }
@@ -213,20 +271,92 @@ function ListYourLandFormFields({
     return result;
   }
 
+  /**
+   * Edit mode's counterpart to `handleCreateListing` above — same
+   * upload-then-submit shape, but against the listing's real, existing id
+   * (never a freshly generated one) and with two extra concerns create
+   * never had: how many photos already exist, and which of those the owner
+   * removed this session. `existingImages`/`removedImageIds` (declared
+   * below, in the Photos section) are read here as closures — safe despite
+   * being declared later in this component, since this function is only
+   * ever *called* on submit, well after every hook above has initialized.
+   */
+  async function handleUpdateListing(
+    prevState: CreateListingActionState,
+    formData: FormData,
+  ): Promise<CreateListingActionState> {
+    const imageFiles = formData
+      .getAll("images")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+
+    if (existingImages.length - removedImageIds.length + imageFiles.length > MAX_IMAGES) {
+      return { status: "error", message: `You can upload up to ${MAX_IMAGES} photos.` };
+    }
+
+    const uploaded: UploadedListingImageInput[] = [];
+    if (imageFiles.length > 0) {
+      setUploadPhase("uploading");
+      for (const [index, file] of imageFiles.entries()) {
+        try {
+          const result = await uploadListingImageFromBrowser(
+            ownerId,
+            listingId as string,
+            existingImages.length + index,
+            file,
+          );
+          uploaded.push({ path: result.path, url: result.publicUrl });
+        } catch (error) {
+          console.error("Edit Listing: image upload failed", error);
+          await Promise.all(uploaded.map((image) => deleteListingImageObjectFromBrowser(image.path)));
+          setUploadPhase("idle");
+          return {
+            status: "error",
+            message: "One of your photos failed to upload. Please try again.",
+          };
+        }
+      }
+    }
+
+    setUploadPhase("creating");
+    const submission = new FormData();
+    for (const key of BASIC_SUBMISSION_KEYS) {
+      submission.set(key, String(formData.get(key) ?? ""));
+    }
+    for (const key of SELECT_SENTINEL_KEYS) {
+      const raw = String(formData.get(key) ?? "");
+      submission.set(key, raw === UNSPECIFIED_SELECT_VALUE ? "" : raw);
+    }
+    submission.set("listingId", listingId as string);
+    submission.set("uploadedImages", JSON.stringify(uploaded));
+    submission.set("removedImageIds", JSON.stringify(removedImageIds));
+
+    const result = await updateListingAction(prevState, submission);
+    setUploadPhase("idle");
+    return result;
+  }
+
   const [state, formAction] = useActionState<CreateListingActionState, FormData>(
-    handleCreateListing,
+    isEdit ? handleUpdateListing : handleCreateListing,
     initialCreateListingActionState,
   );
 
-  const [dealType, setDealType] = useState<DealType>("sale");
-  const [priceUnit, setPriceUnit] = useState<PriceUnit>("total");
+  const [dealType, setDealType] = useState<DealType>(initialListing?.dealType ?? "sale");
+  const [priceUnit, setPriceUnit] = useState<PriceUnit>(initialListing?.priceUnit ?? "total");
 
-  const [electricityAvailable, setElectricityAvailable] = useState<TriStateValue>("");
-  const [roadAccess, setRoadAccess] = useState<TriStateValue>("");
-  const [hasStructures, setHasStructures] = useState<TriStateValue>("");
+  const [electricityAvailable, setElectricityAvailable] = useState<TriStateValue>(
+    triStateFromBoolean(initialListing?.electricityAvailable),
+  );
+  const [roadAccess, setRoadAccess] = useState<TriStateValue>(
+    triStateFromBoolean(initialListing?.roadAccess),
+  );
+  const [hasStructures, setHasStructures] = useState<TriStateValue>(
+    triStateFromBoolean(initialListing?.hasStructures),
+  );
 
   const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number } | null>(
-    null,
+    initialListing?.latitude != null && initialListing?.longitude != null
+      ? { lat: initialListing.latitude, lng: initialListing.longitude }
+      : null,
   );
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
@@ -236,19 +366,31 @@ function ListYourLandFormFields({
   // "sdfsdf"). District options are entirely derived from the selected
   // state, so switching state always clears a now-possibly-invalid district
   // rather than leaving a stale one selected.
-  const [selectedState, setSelectedState] = useState("");
-  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedState, setSelectedState] = useState(initialListing?.state ?? "");
+  const [selectedDistrict, setSelectedDistrict] = useState(initialListing?.district ?? "");
   const districtOptions = getDistrictsForState(selectedState);
 
   function handleStateChange(next: string | null) {
     if (!next) return;
     setSelectedState(next);
-    setSelectedDistrict("");
+    // Only actually resets the district when it no longer belongs to the
+    // newly selected state (Phase 4B — Edit Listing's explicit requirement).
+    // In create mode this is always a reset in practice, since the district
+    // starts empty and an empty string never appears in a real district
+    // list — identical behavior to before this batch.
+    setSelectedDistrict((current) => (getDistrictsForState(next).includes(current) ? current : ""));
   }
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<File[]>([]);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
+
+  const totalImageCount = existingImages.length + images.length;
+
+  function handleRemoveExistingImage(imageId: string) {
+    setExistingImages((prev) => prev.filter((image) => image.id !== imageId));
+    setRemovedImageIds((prev) => [...prev, imageId]);
+  }
 
   const imageItems = useMemo(
     () => images.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })),
@@ -283,8 +425,9 @@ function ListYourLandFormFields({
     }
 
     const combined = [...images, ...accepted];
-    const overflow = combined.length > MAX_IMAGES;
-    const next = combined.slice(0, MAX_IMAGES);
+    const roomRemaining = Math.max(0, MAX_IMAGES - existingImages.length);
+    const overflow = combined.length > roomRemaining;
+    const next = combined.slice(0, roomRemaining);
 
     setImages(next);
     syncFileInput(next);
@@ -330,7 +473,11 @@ function ListYourLandFormFields({
           </div>
           <div className="flex flex-col gap-1">
             <h2 className="text-lg font-semibold text-foreground">
-              {state.status === "success" ? "Listing created" : "Listing created — check your photos"}
+              {isEdit
+                ? "Changes saved"
+                : state.status === "success"
+                  ? "Listing created"
+                  : "Listing created — check your photos"}
             </h2>
             <p className="max-w-sm text-sm text-muted-foreground">{state.message}</p>
           </div>
@@ -341,9 +488,18 @@ function ListYourLandFormFields({
             >
               View Listing
             </Link>
-            <Button type="button" variant="outline" className="flex-1" onClick={onListAnother}>
-              List Another Property
-            </Button>
+            {isEdit ? (
+              <Link
+                href="/my-listings"
+                className={cn(buttonVariants({ variant: "outline" }), "flex-1")}
+              >
+                Back to My Listings
+              </Link>
+            ) : (
+              <Button type="button" variant="outline" className="flex-1" onClick={onListAnother}>
+                List Another Property
+              </Button>
+            )}
           </div>
           <Link href="/" className="text-sm text-muted-foreground underline-offset-4 hover:underline">
             Back to Marketplace
@@ -382,7 +538,7 @@ function ListYourLandFormFields({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-landType">Land type</Label>
-              <Select name="landType" defaultValue="agricultural">
+              <Select name="landType" defaultValue={initialListing?.landType ?? "agricultural"}>
                 <SelectTrigger id="listing-landType" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -411,6 +567,7 @@ function ListYourLandFormFields({
               minLength={MIN_TITLE_LENGTH}
               maxLength={MAX_TITLE_LENGTH}
               placeholder="12 Acre Coffee & Pepper Plantation"
+              defaultValue={initialListing?.title}
             />
             <p className="text-xs text-muted-foreground">
               Mention size and standout features — this is what buyers see first.
@@ -475,11 +632,21 @@ function ListYourLandFormFields({
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-village">Village (optional)</Label>
-              <Input id="listing-village" name="village" placeholder="Mudigere" />
+              <Input
+                id="listing-village"
+                name="village"
+                placeholder="Mudigere"
+                defaultValue={initialListing?.village ?? undefined}
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-locality">Locality (optional)</Label>
-              <Input id="listing-locality" name="locality" placeholder="Near NH-73" />
+              <Input
+                id="listing-locality"
+                name="locality"
+                placeholder="Near NH-73"
+                defaultValue={initialListing?.locality ?? undefined}
+              />
             </div>
           </div>
 
@@ -540,11 +707,15 @@ function ListYourLandFormFields({
                 name="cropType"
                 maxLength={MAX_CROP_TYPE_LENGTH}
                 placeholder="e.g. Coffee, Arecanut, Coconut"
+                defaultValue={initialListing?.cropType ?? undefined}
               />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-waterSource">Water Source</Label>
-              <Select name="waterSource" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+              <Select
+                name="waterSource"
+                defaultValue={initialListing?.waterSource ?? UNSPECIFIED_SELECT_VALUE}
+              >
                 <SelectTrigger id="listing-waterSource" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -574,7 +745,7 @@ function ListYourLandFormFields({
 
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-terrain">Terrain</Label>
-              <Select name="terrain" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+              <Select name="terrain" defaultValue={initialListing?.terrain ?? UNSPECIFIED_SELECT_VALUE}>
                 <SelectTrigger id="listing-terrain" className="w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -604,13 +775,21 @@ function ListYourLandFormFields({
                   maxLength={MAX_STRUCTURES_NOTE_LENGTH}
                   rows={2}
                   placeholder="Farmhouse, storage shed and workers' quarters"
+                  defaultValue={initialListing?.structuresNote ?? undefined}
                 />
               </div>
             )}
 
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label htmlFor="listing-documentStatus">Land documents</Label>
-              <Select name="documentStatus" defaultValue={UNSPECIFIED_SELECT_VALUE}>
+              <Select
+                name="documentStatus"
+                defaultValue={
+                  initialListing?.documentStatus && initialListing.documentStatus !== "not_specified"
+                    ? initialListing.documentStatus
+                    : UNSPECIFIED_SELECT_VALUE
+                }
+              >
                 <SelectTrigger id="listing-documentStatus" className="w-full sm:w-1/2">
                   <SelectValue />
                 </SelectTrigger>
@@ -644,6 +823,7 @@ function ListYourLandFormFields({
                 step={0.01}
                 required
                 placeholder="12"
+                defaultValue={initialListing?.acreage ?? undefined}
               />
             </div>
             <div className="flex flex-col gap-1.5">
@@ -660,6 +840,7 @@ function ListYourLandFormFields({
                   step="any"
                   required
                   placeholder="9500000"
+                  defaultValue={initialListing?.price ?? undefined}
                 />
                 <Select
                   name="priceUnit"
@@ -698,6 +879,7 @@ function ListYourLandFormFields({
               maxLength={MAX_DESCRIPTION_LENGTH}
               rows={5}
               placeholder="Soil type, water source, road access, current crop, nearby landmarks…"
+              defaultValue={initialListing?.description}
             />
           </div>
         </CardContent>
@@ -730,6 +912,34 @@ function ListYourLandFormFields({
           )}
 
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {existingImages.map((image, index) => (
+              <div
+                key={image.id}
+                className="group relative aspect-square overflow-hidden rounded-lg bg-muted ring-1 ring-border/80"
+              >
+                <Image
+                  src={image.imageUrl}
+                  alt={`Listing photo ${index + 1}`}
+                  fill
+                  sizes="150px"
+                  className="object-cover"
+                />
+                {index === 0 && (
+                  <span className="absolute top-1 left-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                    Cover
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveExistingImage(image.id)}
+                  aria-label={`Remove photo ${index + 1}`}
+                  className="absolute top-1 right-1 flex size-6 touch-manipulation items-center justify-center rounded-full bg-foreground/70 text-background outline-none transition-colors hover:bg-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+
             {imageItems.map((item, index) => (
               <div
                 key={item.previewUrl}
@@ -743,7 +953,7 @@ function ListYourLandFormFields({
                   unoptimized
                   className="object-cover"
                 />
-                {index === 0 && (
+                {existingImages.length === 0 && index === 0 && (
                   <span className="absolute top-1 left-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
                     Cover
                   </span>
@@ -759,7 +969,7 @@ function ListYourLandFormFields({
               </div>
             ))}
 
-            {images.length < MAX_IMAGES && (
+            {totalImageCount < MAX_IMAGES && (
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
@@ -772,7 +982,7 @@ function ListYourLandFormFields({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            {images.length} of {MAX_IMAGES} photos selected. JPEG, PNG, or WEBP, up to{" "}
+            {totalImageCount} of {MAX_IMAGES} photos. JPEG, PNG, or WEBP, up to{" "}
             {MAX_IMAGE_SIZE_BYTES / (1024 * 1024)}MB each.
           </p>
         </CardContent>
@@ -781,9 +991,11 @@ function ListYourLandFormFields({
       <SubmitButton
         size="lg"
         className="w-full gap-2"
-        pendingText={uploadPhase === "uploading" ? "Uploading photos…" : "Publishing…"}
+        pendingText={
+          uploadPhase === "uploading" ? "Uploading photos…" : isEdit ? "Saving…" : "Publishing…"
+        }
       >
-        Publish Listing
+        {isEdit ? "Save Changes" : "Publish Listing"}
       </SubmitButton>
     </form>
   );

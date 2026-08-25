@@ -3,8 +3,24 @@
 import { isUserSuspended } from "@/lib/admin/queries";
 import { isValidDistrictForState, isValidIndiaState } from "@/lib/geography/india";
 import type { CreateListingActionState } from "@/lib/listings/action-state";
-import { addListingImage, archiveListing, createListing, getListingById } from "@/lib/listings/queries";
-import type { DocumentStatus, Terrain, UploadedListingImageInput, WaterSource } from "@/lib/listings/types";
+import {
+  addListingImage,
+  archiveListing,
+  createListing,
+  deleteListingImage,
+  getListingById,
+  getListingImages,
+  updateListing,
+} from "@/lib/listings/queries";
+import type {
+  DealType,
+  DocumentStatus,
+  LandType,
+  PriceUnit,
+  Terrain,
+  UploadedListingImageInput,
+  WaterSource,
+} from "@/lib/listings/types";
 import {
   isValidAcreage,
   isValidCropType,
@@ -26,7 +42,7 @@ import {
   MIN_DESCRIPTION_LENGTH,
   MIN_TITLE_LENGTH,
 } from "@/lib/listings/validation";
-import { deleteListingImageObject } from "@/lib/supabase/storage";
+import { deleteListingImageObject, listingImagePathFromUrl } from "@/lib/supabase/storage";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -115,6 +131,199 @@ function parseUploadedImages(formData: FormData, ownerId: string): UploadedListi
   return result;
 }
 
+interface ParsedListingFields {
+  title: string;
+  description: string;
+  dealType: DealType;
+  landType: LandType;
+  state: string;
+  district: string;
+  village: string | null;
+  locality: string | null;
+  acreage: number;
+  price: number;
+  priceUnit: PriceUnit;
+  cropType: string | null;
+  waterSource: WaterSource | null;
+  terrain: Terrain | null;
+  documentStatus: DocumentStatus | null;
+  structuresNote: string | null;
+  electricityAvailable: boolean | null;
+  roadAccess: boolean | null;
+  hasStructures: boolean | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+type ParseListingFieldsResult =
+  | { ok: true; fields: ParsedListingFields }
+  | { ok: false; message: string };
+
+/**
+ * Parses and validates every "List Your Land" field common to create and
+ * edit (Phase 4B) — everything except the image list and (for create) the
+ * client-generated `listingId`, which their respective callers still handle
+ * themselves since create/edit treat images differently. Pulled out of
+ * `createListingAction` rather than duplicated so edit's validation can
+ * never drift from create's. Has no side effects (no Storage cleanup) — the
+ * caller decides what to do with a rejection.
+ */
+function parseAndValidateListingFields(formData: FormData): ParseListingFieldsResult {
+  const title = readString(formData, "title");
+  const description = readString(formData, "description");
+  const dealType = readString(formData, "dealType");
+  const landType = readString(formData, "landType");
+  const state = readString(formData, "state");
+  const district = readString(formData, "district");
+  const village = readString(formData, "village");
+  const locality = readString(formData, "locality");
+  const acreage = Number(readString(formData, "acreage"));
+  const price = Number(readString(formData, "price"));
+  const rawPriceUnit = readString(formData, "priceUnit");
+
+  const rawCropType = readString(formData, "cropType");
+  const rawWaterSource = readString(formData, "waterSource");
+  const rawTerrain = readString(formData, "terrain");
+  const rawDocumentStatus = readString(formData, "documentStatus");
+  const rawStructuresNote = readString(formData, "structuresNote");
+  const electricityAvailable = readTriStateBoolean(formData, "electricityAvailable");
+  const roadAccess = readTriStateBoolean(formData, "roadAccess");
+  const hasStructures = readTriStateBoolean(formData, "hasStructures");
+  const rawLatitude = readString(formData, "latitude");
+  const rawLongitude = readString(formData, "longitude");
+
+  if (!isValidTitle(title)) {
+    return { ok: false, message: `Title must be at least ${MIN_TITLE_LENGTH} characters.` };
+  }
+  if (!isValidDescription(description)) {
+    return {
+      ok: false,
+      message: `Description must be at least ${MIN_DESCRIPTION_LENGTH} characters.`,
+    };
+  }
+  if (!isValidDealType(dealType)) {
+    return { ok: false, message: "Select a valid deal type." };
+  }
+  if (!isValidLandType(landType)) {
+    return { ok: false, message: "Select a valid land type." };
+  }
+  if (!isValidIndiaState(state)) {
+    return { ok: false, message: "Select a valid state." };
+  }
+  if (!isValidDistrictForState(state, district)) {
+    return { ok: false, message: "Select a valid district for the selected state." };
+  }
+  if (!isValidAcreage(acreage)) {
+    return { ok: false, message: "Enter a valid land size in acres." };
+  }
+  if (!isValidPrice(price)) {
+    return { ok: false, message: "Enter a valid price." };
+  }
+
+  // A sale is normally a single total price, but the schema also allows a
+  // per-acre sale price; rent/lease chooses among the remaining units. Any
+  // other unit sent for a sale falls back to "total" rather than being
+  // rejected, since the current form always sends "total" for a sale today.
+  const priceUnit = dealType === "sale" ? (rawPriceUnit === "per_acre" ? "per_acre" : "total") : rawPriceUnit;
+  if (!isValidPriceUnit(priceUnit)) {
+    return { ok: false, message: "Select a valid price unit." };
+  }
+
+  if (rawCropType && !isValidCropType(rawCropType)) {
+    return {
+      ok: false,
+      message: `Crop/cultivation must be ${MAX_CROP_TYPE_LENGTH} characters or fewer.`,
+    };
+  }
+  const cropType = rawCropType || null;
+
+  let waterSource: WaterSource | null = null;
+  if (rawWaterSource) {
+    if (!isValidWaterSource(rawWaterSource)) {
+      return { ok: false, message: "Select a valid water source." };
+    }
+    waterSource = rawWaterSource;
+  }
+
+  let terrain: Terrain | null = null;
+  if (rawTerrain) {
+    if (!isValidTerrain(rawTerrain)) {
+      return { ok: false, message: "Select a valid terrain." };
+    }
+    terrain = rawTerrain;
+  }
+
+  let documentStatus: DocumentStatus | null = null;
+  if (rawDocumentStatus) {
+    if (!isValidDocumentStatus(rawDocumentStatus)) {
+      return { ok: false, message: "Select a valid document status." };
+    }
+    documentStatus = rawDocumentStatus;
+  }
+
+  if (rawStructuresNote && !isValidStructuresNote(rawStructuresNote)) {
+    return {
+      ok: false,
+      message: `Structures note must be ${MAX_STRUCTURES_NOTE_LENGTH} characters or fewer.`,
+    };
+  }
+  const structuresNote = rawStructuresNote || null;
+
+  // The owner explicitly picks a point on a map (see LocationPickerDialog);
+  // absence means they never selected one, not "0,0" or a guessed default —
+  // the form always sends both fields together from the same selection, but
+  // this is the server boundary, so a tampered/partial pair is rejected
+  // rather than silently saved as a broken half-coordinate.
+  let latitude: number | null = null;
+  if (rawLatitude) {
+    const parsedLatitude = Number(rawLatitude);
+    if (!isValidLatitude(parsedLatitude)) {
+      return { ok: false, message: "Invalid property location. Please reselect it on the map." };
+    }
+    latitude = parsedLatitude;
+  }
+
+  let longitude: number | null = null;
+  if (rawLongitude) {
+    const parsedLongitude = Number(rawLongitude);
+    if (!isValidLongitude(parsedLongitude)) {
+      return { ok: false, message: "Invalid property location. Please reselect it on the map." };
+    }
+    longitude = parsedLongitude;
+  }
+
+  if ((latitude === null) !== (longitude === null)) {
+    return { ok: false, message: "Invalid property location. Please reselect it on the map." };
+  }
+
+  return {
+    ok: true,
+    fields: {
+      title,
+      description,
+      dealType,
+      landType,
+      state,
+      district,
+      village: village || null,
+      locality: locality || null,
+      acreage,
+      price,
+      priceUnit,
+      cropType,
+      waterSource,
+      terrain,
+      documentStatus,
+      structuresNote,
+      electricityAvailable,
+      roadAccess,
+      hasStructures,
+      latitude,
+      longitude,
+    },
+  };
+}
+
 /**
  * Creates a real Supabase listing (Phase 2B). Runs entirely server-side so
  * `owner_id` always comes from the authenticated session — never from a
@@ -157,181 +366,29 @@ export async function createListingAction(
   }
 
   const listingId = readString(formData, "listingId");
-  const title = readString(formData, "title");
-  const description = readString(formData, "description");
-  const dealType = readString(formData, "dealType");
-  const landType = readString(formData, "landType");
-  const state = readString(formData, "state");
-  const district = readString(formData, "district");
-  const village = readString(formData, "village");
-  const locality = readString(formData, "locality");
-  const acreage = Number(readString(formData, "acreage"));
-  const price = Number(readString(formData, "price"));
-  const rawPriceUnit = readString(formData, "priceUnit");
-
-  // Agricultural attributes (Phase 4A/4B) — every one of these is optional;
-  // an empty/absent value means "not specified" and is stored as `null`,
-  // never validated or coerced to a default.
-  const rawCropType = readString(formData, "cropType");
-  const rawWaterSource = readString(formData, "waterSource");
-  const rawTerrain = readString(formData, "terrain");
-  const rawDocumentStatus = readString(formData, "documentStatus");
-  const rawStructuresNote = readString(formData, "structuresNote");
-  const electricityAvailable = readTriStateBoolean(formData, "electricityAvailable");
-  const roadAccess = readTriStateBoolean(formData, "roadAccess");
-  const hasStructures = readTriStateBoolean(formData, "hasStructures");
-  const rawLatitude = readString(formData, "latitude");
-  const rawLongitude = readString(formData, "longitude");
-
   if (!UUID_PATTERN.test(listingId)) {
     return rejectWithCleanup(
       "Something went wrong preparing your listing. Please try again.",
       uploadedImages,
     );
   }
-  if (!isValidTitle(title)) {
-    return rejectWithCleanup(`Title must be at least ${MIN_TITLE_LENGTH} characters.`, uploadedImages);
-  }
-  if (!isValidDescription(description)) {
-    return rejectWithCleanup(
-      `Description must be at least ${MIN_DESCRIPTION_LENGTH} characters.`,
-      uploadedImages,
-    );
-  }
-  if (!isValidDealType(dealType)) {
-    return rejectWithCleanup("Select a valid deal type.", uploadedImages);
-  }
-  if (!isValidLandType(landType)) {
-    return rejectWithCleanup("Select a valid land type.", uploadedImages);
-  }
-  if (!isValidIndiaState(state)) {
-    return rejectWithCleanup("Select a valid state.", uploadedImages);
-  }
-  if (!isValidDistrictForState(state, district)) {
-    return rejectWithCleanup("Select a valid district for the selected state.", uploadedImages);
-  }
-  if (!isValidAcreage(acreage)) {
-    return rejectWithCleanup("Enter a valid land size in acres.", uploadedImages);
-  }
-  if (!isValidPrice(price)) {
-    return rejectWithCleanup("Enter a valid price.", uploadedImages);
-  }
 
-  // A sale is normally a single total price, but the schema also allows a
-  // per-acre sale price; rent/lease chooses among the remaining units. Any
-  // other unit sent for a sale falls back to "total" rather than being
-  // rejected, since the current form always sends "total" for a sale today.
-  const priceUnit = dealType === "sale" ? (rawPriceUnit === "per_acre" ? "per_acre" : "total") : rawPriceUnit;
-  if (!isValidPriceUnit(priceUnit)) {
-    return rejectWithCleanup("Select a valid price unit.", uploadedImages);
+  const parsed = parseAndValidateListingFields(formData);
+  if (!parsed.ok) {
+    return rejectWithCleanup(parsed.message, uploadedImages);
   }
-
-  if (rawCropType && !isValidCropType(rawCropType)) {
-    return rejectWithCleanup(
-      `Crop/cultivation must be ${MAX_CROP_TYPE_LENGTH} characters or fewer.`,
-      uploadedImages,
-    );
-  }
-  const cropType = rawCropType || null;
-
-  let waterSource: WaterSource | null = null;
-  if (rawWaterSource) {
-    if (!isValidWaterSource(rawWaterSource)) {
-      return rejectWithCleanup("Select a valid water source.", uploadedImages);
-    }
-    waterSource = rawWaterSource;
-  }
-
-  let terrain: Terrain | null = null;
-  if (rawTerrain) {
-    if (!isValidTerrain(rawTerrain)) {
-      return rejectWithCleanup("Select a valid terrain.", uploadedImages);
-    }
-    terrain = rawTerrain;
-  }
-
-  let documentStatus: DocumentStatus | null = null;
-  if (rawDocumentStatus) {
-    if (!isValidDocumentStatus(rawDocumentStatus)) {
-      return rejectWithCleanup("Select a valid document status.", uploadedImages);
-    }
-    documentStatus = rawDocumentStatus;
-  }
-
-  if (rawStructuresNote && !isValidStructuresNote(rawStructuresNote)) {
-    return rejectWithCleanup(
-      `Structures note must be ${MAX_STRUCTURES_NOTE_LENGTH} characters or fewer.`,
-      uploadedImages,
-    );
-  }
-  const structuresNote = rawStructuresNote || null;
-
-  // The owner explicitly picks a point on a map (see LocationPickerDialog);
-  // absence means they never selected one, not "0,0" or a guessed default —
-  // the form always sends both fields together from the same selection, but
-  // this is the server boundary, so a tampered/partial pair is rejected
-  // rather than silently saved as a broken half-coordinate.
-  let latitude: number | null = null;
-  if (rawLatitude) {
-    const parsedLatitude = Number(rawLatitude);
-    if (!isValidLatitude(parsedLatitude)) {
-      return rejectWithCleanup(
-        "Invalid property location. Please reselect it on the map.",
-        uploadedImages,
-      );
-    }
-    latitude = parsedLatitude;
-  }
-
-  let longitude: number | null = null;
-  if (rawLongitude) {
-    const parsedLongitude = Number(rawLongitude);
-    if (!isValidLongitude(parsedLongitude)) {
-      return rejectWithCleanup(
-        "Invalid property location. Please reselect it on the map.",
-        uploadedImages,
-      );
-    }
-    longitude = parsedLongitude;
-  }
-
-  if ((latitude === null) !== (longitude === null)) {
-    return rejectWithCleanup(
-      "Invalid property location. Please reselect it on the map.",
-      uploadedImages,
-    );
-  }
+  const fields = parsed.fields;
 
   let listing;
   try {
     listing = await createListing({
       id: listingId,
       ownerId: user.id,
-      title,
-      description,
-      dealType,
-      landType,
-      state,
-      district,
-      village: village || null,
-      locality: locality || null,
-      acreage,
-      price,
-      priceUnit,
-      latitude,
-      longitude,
+      ...fields,
       // No approval gate in V1 (see CLAUDE.md) — a valid submission is
       // publicly visible immediately, matching the migration's own stated
       // intent (see supabase/migrations/20260820120000_..._listing_images.sql).
       status: "published",
-      cropType,
-      waterSource,
-      electricityAvailable,
-      roadAccess,
-      terrain,
-      hasStructures,
-      structuresNote,
-      documentStatus,
     });
   } catch (error) {
     console.error("createListingAction: failed to insert listing", error);
@@ -410,4 +467,175 @@ export async function archiveListingAction(listingId: string): Promise<ArchiveLi
     console.error("archiveListingAction: failed to archive listing", error);
     return { ok: false, message: "Couldn't update this listing. Please try again." };
   }
+}
+
+/**
+ * Parses the `removedImageIds` field: a JSON array of `listing_images.id`
+ * strings the owner removed in the edit form. Returns `null` (never throws)
+ * on anything malformed, matching `parseUploadedImages`'s own contract.
+ * Which of these ids are actually deleted is still decided by
+ * `updateListingAction` against the listing's real, freshly-fetched image
+ * list — this only shapes the raw input.
+ */
+function parseRemovedImageIds(formData: FormData): string[] | null {
+  const raw = readString(formData, "removedImageIds");
+  if (!raw) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || !parsed.every((entry) => typeof entry === "string")) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Updates a listing the caller owns (Phase 4B — Edit Listing). Reuses the
+ * exact same field parsing/validation as `createListingAction` (see
+ * `parseAndValidateListingFields`) and the exact same
+ * `updateListing`/`ListingUpdateInput` groundwork from Phase 2D — this
+ * action's only new responsibility is orchestration: ownership, the
+ * archived-listing guard, and reconciling image adds/removals.
+ *
+ * Never reads or forwards a `status` field from the form — `fields` (from
+ * `parseAndValidateListingFields`) never includes one, so an edit can only
+ * ever change the fields a seller is actually allowed to touch; the
+ * listing's status is left exactly as `updateListing` finds it. `owner_id`,
+ * `id`, and `created_at` are never part of the update payload either.
+ *
+ * New photos arrive already-uploaded to Storage (see
+ * `list-your-land-form.tsx`), same as create. Removed photos are validated
+ * against this listing's own, freshly-fetched image list — not trusted
+ * as-is from the client — so a tampered id can only ever remove an image
+ * that already belongs to this exact listing.
+ */
+export async function updateListingAction(
+  _prevState: CreateListingActionState,
+  formData: FormData,
+): Promise<CreateListingActionState> {
+  const user = await getAuthUser();
+  if (!user) {
+    return errorState("You must be signed in to edit a listing.");
+  }
+
+  // Parsed before any other check, same reasoning as createListingAction:
+  // new photos are already sitting in Storage by the time this action runs,
+  // so every rejection from here on must clean them up.
+  const newImages = parseUploadedImages(formData, user.id);
+  if (newImages === null) {
+    return errorState("Something went wrong with your photos. Please try again.");
+  }
+
+  const removedImageIds = parseRemovedImageIds(formData);
+  if (removedImageIds === null) {
+    return rejectWithCleanup("Something went wrong with your photos. Please try again.", newImages);
+  }
+
+  const listingId = readString(formData, "listingId");
+  if (!UUID_PATTERN.test(listingId)) {
+    return rejectWithCleanup("Something went wrong loading your listing. Please try again.", newImages);
+  }
+
+  let listing;
+  try {
+    listing = await getListingById(listingId);
+  } catch (error) {
+    console.error("updateListingAction: failed to load listing", error);
+    return rejectWithCleanup("Something went wrong. Please try again.", newImages);
+  }
+  if (!listing || listing.ownerId !== user.id) {
+    return rejectWithCleanup("You don't have permission to edit this listing.", newImages);
+  }
+  // Archived is this app's terminal, soft-deleted state (see archiveListing)
+  // with no restore flow (out of scope for this batch) — editing it would
+  // change details on a listing that can never be seen again, so it's
+  // refused server-side too, not just hidden from the UI.
+  if (listing.status === "archived") {
+    return rejectWithCleanup("Archived listings can't be edited.", newImages);
+  }
+
+  const parsed = parseAndValidateListingFields(formData);
+  if (!parsed.ok) {
+    return rejectWithCleanup(parsed.message, newImages);
+  }
+  const fields = parsed.fields;
+
+  let existingImages;
+  try {
+    existingImages = await getListingImages(listingId);
+  } catch (error) {
+    console.error("updateListingAction: failed to load existing images", error);
+    return rejectWithCleanup("Something went wrong. Please try again.", newImages);
+  }
+
+  // Only ever removes ids that actually belong to this listing's own,
+  // freshly-fetched image list — a tampered id for an image on a different
+  // listing (even one this same owner also owns) is silently ignored here
+  // rather than deleted.
+  const validRemovedIds = removedImageIds.filter((id) =>
+    existingImages.some((image) => image.id === id),
+  );
+  const remainingCount = existingImages.length - validRemovedIds.length;
+  if (remainingCount + newImages.length > MAX_IMAGES) {
+    return rejectWithCleanup(`You can upload up to ${MAX_IMAGES} photos.`, newImages);
+  }
+
+  try {
+    await updateListing(listingId, fields);
+  } catch (error) {
+    console.error("updateListingAction: failed to update listing", error);
+    return rejectWithCleanup("Something went wrong saving your changes. Please try again.", newImages);
+  }
+
+  // Best-effort from here on — the listing itself has already saved
+  // successfully, so an image hiccup is reported as a partial success, not
+  // a failure of the whole edit.
+  for (const id of validRemovedIds) {
+    const image = existingImages.find((entry) => entry.id === id);
+    try {
+      await deleteListingImage(id);
+      if (image) {
+        const path = listingImagePathFromUrl(image.imageUrl);
+        if (path) await deleteListingImageObject(path);
+      }
+    } catch (error) {
+      console.error("updateListingAction: failed to delete listing image", error);
+    }
+  }
+
+  const nextSortOrder = existingImages.reduce((max, image) => Math.max(max, image.sortOrder), -1) + 1;
+  let uploadedCount = 0;
+  let failedCount = 0;
+
+  for (const [index, image] of newImages.entries()) {
+    try {
+      await addListingImage(listingId, image.url, nextSortOrder + index);
+      uploadedCount++;
+    } catch (error) {
+      console.error("updateListingAction: listing_images insert failed", error);
+      await deleteListingImageObject(image.path);
+      failedCount++;
+    }
+  }
+
+  if (failedCount > 0) {
+    return {
+      status: "partial",
+      message:
+        newImages.length === failedCount
+          ? "Your changes were saved, but none of your new photos could be saved. You can try adding them again."
+          : `Your changes were saved. ${uploadedCount} of ${newImages.length} new photos saved — ${failedCount} failed.`,
+      listingId,
+    };
+  }
+
+  return {
+    status: "success",
+    message: "Your changes have been saved.",
+    listingId,
+  };
 }

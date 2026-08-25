@@ -35,3 +35,19 @@ export async function deleteListingImageObject(path: string): Promise<void> {
     // not worth failing the user-facing action over.
   }
 }
+
+/**
+ * Recovers a Storage object's path from its public URL (`listing_images.image_url`
+ * only ever stores the full public URL, not the path — see `addListingImage`).
+ * Used when removing an existing image (Phase 4B — Edit Listing) to clean up
+ * the underlying Storage object, not just the `listing_images` row. Returns
+ * `null` for anything that doesn't look like a URL this bucket generated,
+ * so the caller can skip Storage cleanup rather than mis-deleting.
+ */
+export function listingImagePathFromUrl(imageUrl: string): string | null {
+  const marker = `/${LISTING_IMAGES_BUCKET}/`;
+  const index = imageUrl.indexOf(marker);
+  if (index === -1) return null;
+  const path = imageUrl.slice(index + marker.length);
+  return path || null;
+}
