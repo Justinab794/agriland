@@ -35,7 +35,7 @@ values (
   'avatars',
   'avatars',
   true, -- public read: same reasoning as listing-images — this is public-facing profile content, not private data.
-  2097152, -- 2 MB per file (smaller than listing photos — avatars don't need to be that large).
+  15728640, -- 15 MB per file — a generous backstop, not the primary size control (the client resizes/compresses before upload — see resizeAvatarFile() in avatar-upload.tsx). Deliberately not a small limit: a normal, un-resized phone photo must never be rejected here. Matches MAX_AVATAR_SIZE_BYTES in src/lib/profiles/validation.ts.
   array['image/jpeg', 'image/png', 'image/webp']
 )
 on conflict (id) do nothing;

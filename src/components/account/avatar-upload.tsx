@@ -12,6 +12,55 @@ import {
   uploadAvatarFromBrowser,
 } from "@/lib/supabase/storage-client";
 
+// Longest edge a stored avatar ever needs — plenty for the largest size
+// it's actually displayed at (UserAvatar's "xl" is 80px; browsers may
+// render at up to ~2x device pixel ratio, so 1024px has generous headroom)
+// while keeping a resized phone photo small regardless of the original's
+// resolution.
+const AVATAR_MAX_DIMENSION = 1024;
+const AVATAR_JPEG_QUALITY = 0.85;
+
+/**
+ * Downscales/recompresses a selected photo before it's uploaded, using the
+ * browser's own Canvas API — no new dependency. This, not
+ * `MAX_AVATAR_SIZE_BYTES`, is the real defense against large phone-camera
+ * originals: a typical multi-megabyte photo comes out well under 1 MB after
+ * this, regardless of how large the original was. Falls back to the
+ * original, unresized file (never throws, never blocks the upload) if
+ * anything about this fails — an old/unusual browser without Canvas
+ * support, or a `File` `createImageBitmap` can't decode — since resizing is
+ * a nice-to-have, not a correctness requirement; `isValidAvatarFile`'s
+ * MIME/size checks already ran before this is called either way. Never
+ * returns a larger file than it started with.
+ */
+async function resizeAvatarFile(file: File): Promise<File> {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, AVATAR_MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    bitmap.close();
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, file.type, AVATAR_JPEG_QUALITY),
+    );
+    if (!blob || blob.size >= file.size) return file;
+
+    return new File([blob], file.name, { type: file.type });
+  } catch (error) {
+    console.error("AvatarUpload: resize failed, uploading original file", error);
+    return file;
+  }
+}
+
 /**
  * Profile picture upload/change/remove (Profile & Navigation polish batch).
  * Same client-upload-then-server-action shape already proven for listing
@@ -50,9 +99,11 @@ export function AvatarUpload({
 
     setPending(true);
 
+    const resized = await resizeAvatarFile(file);
+
     let uploaded;
     try {
-      uploaded = await uploadAvatarFromBrowser(userId, file);
+      uploaded = await uploadAvatarFromBrowser(userId, resized);
     } catch (error) {
       console.error("AvatarUpload: upload failed", error);
       setPending(false);
@@ -115,7 +166,7 @@ export function AvatarUpload({
       <div className="flex flex-col gap-1">
         <p className="text-sm font-medium text-foreground">Profile picture</p>
         <p className="text-xs text-muted-foreground">
-          JPEG, PNG, or WEBP, up to {MAX_AVATAR_SIZE_BYTES / (1024 * 1024)}MB.
+          JPEG, PNG, or WEBP. Large photos are resized automatically.
         </p>
         {avatarUrl && (
           <button
