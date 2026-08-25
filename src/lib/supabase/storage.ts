@@ -51,3 +51,33 @@ export function listingImagePathFromUrl(imageUrl: string): string | null {
   const path = imageUrl.slice(index + marker.length);
   return path || null;
 }
+
+/**
+ * Server-side helper for the `avatars` Storage bucket (see
+ * supabase/migrations/20260827000000_add_profile_avatar.sql) — same shape
+ * as the `listing-images` helpers above, for the same reason: uploads
+ * happen client-side (see storage-client.ts), this file only ever needs to
+ * delete objects server-side (replacing/removing an avatar, or cleaning up
+ * a newly-uploaded file when saving it to the profile fails).
+ */
+const AVATARS_BUCKET = "avatars";
+
+/** Best-effort cleanup — same reasoning as `deleteListingImageObject`. */
+export async function deleteAvatarObject(path: string): Promise<void> {
+  try {
+    const supabase = await createClient();
+    await supabase.storage.from(AVATARS_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}
+
+/** Recovers a Storage object's path from its public URL — same reasoning as `listingImagePathFromUrl`. */
+export function avatarPathFromUrl(imageUrl: string): string | null {
+  const marker = `/${AVATARS_BUCKET}/`;
+  const index = imageUrl.indexOf(marker);
+  if (index === -1) return null;
+  const path = imageUrl.slice(index + marker.length);
+  return path || null;
+}

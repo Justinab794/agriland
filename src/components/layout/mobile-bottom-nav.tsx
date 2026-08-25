@@ -1,11 +1,12 @@
 "use client";
 
 import type { RealtimeChannel, RealtimePostgresInsertPayload } from "@supabase/supabase-js";
-import { ClipboardList, Home, MessageCircle, Plus, User } from "lucide-react";
+import { ClipboardList, Home, MessageCircle, Plus } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useState } from "react";
 
+import { UserAvatar } from "@/components/profiles/user-avatar";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { subscribeToConversationRead } from "@/lib/messaging/unread-signal";
 import type { Database } from "@/lib/supabase/database.types";
@@ -173,10 +174,15 @@ export function MobileBottomNav({
   isAuthenticated,
   currentUserId,
   unreadCountPromise,
+  userDisplayName = null,
+  userAvatarUrl = null,
 }: {
   isAuthenticated: boolean;
   currentUserId: string | null;
   unreadCountPromise: Promise<UnreadCounts>;
+  /** Only ever meaningful when `isAuthenticated` — swaps the Profile tab's icon for the user's real avatar when set. Visual only; every navigation/auth/realtime/unread code path below is unchanged. */
+  userDisplayName?: string | null;
+  userAvatarUrl?: string | null;
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -298,7 +304,13 @@ export function MobileBottomNav({
           aria-current={isAccount ? "page" : undefined}
           className={cn(NAV_ITEM_CLASS, isAccount ? "text-primary" : "text-muted-foreground")}
         >
-          <User className="size-5" aria-hidden="true" />
+          {/* Real avatar when the user has one; UserAvatar's own built-in
+              initials fallback otherwise — same component the hamburger
+              menu and messaging already use, just at a smaller size here.
+              Purely visual: click/navigation (handleProfile), active-route
+              state (isAccount), and everything else on this button is
+              unchanged. */}
+          <UserAvatar avatarUrl={userAvatarUrl} name={userDisplayName} size="sm" />
           Profile
         </button>
       </div>

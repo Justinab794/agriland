@@ -4,6 +4,7 @@ import type { RealtimeChannel, RealtimePostgresInsertPayload } from "@supabase/s
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { UserAvatar } from "@/components/profiles/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/messaging/format";
@@ -13,13 +14,6 @@ import { getRealtimeReadyClient } from "@/lib/supabase/realtime-client";
 import { cn } from "@/lib/utils";
 
 type MessageRow = Database["public"]["Tables"]["messages"]["Row"];
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  const first = parts[0]?.[0] ?? "";
-  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? "") : "";
-  return (first + last).toUpperCase() || "A";
-}
 
 // Duplicated (not imported) from mobile-bottom-nav.tsx's identical helper —
 // that file is intentionally left untouched this phase, and a one-line
@@ -31,6 +25,7 @@ function formatUnreadBadge(count: number): string {
 export interface ConversationListItem {
   conversation: ConversationWithListingTitle;
   otherDisplayName: string | null;
+  otherAvatarUrl: string | null;
   unreadCount: number;
 }
 
@@ -125,7 +120,7 @@ export function ConversationList({
   return (
     <Card>
       <CardContent className="flex flex-col gap-2">
-        {items.map(({ conversation, otherDisplayName }) => {
+        {items.map(({ conversation, otherDisplayName, otherAvatarUrl }) => {
           const name = otherDisplayName ?? "AgriLand member";
           const unreadCount = unreadByConversationId[conversation.id] ?? 0;
           const isUnread = unreadCount > 0;
@@ -138,12 +133,7 @@ export function ConversationList({
                 isUnread && "border-primary/20 bg-primary/5",
               )}
             >
-              <div
-                aria-hidden="true"
-                className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary"
-              >
-                {initials(name)}
-              </div>
+              <UserAvatar avatarUrl={otherAvatarUrl} name={name} size="md" />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
                   <span

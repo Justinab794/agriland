@@ -2,6 +2,7 @@ import { HeaderShell } from "@/components/layout/header-shell";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { isCurrentUserAdmin } from "@/lib/admin/auth";
 import { getUnreadMessageCounts } from "@/lib/messaging/queries";
+import { getProfile } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 /**
@@ -41,13 +42,35 @@ export async function SiteHeader() {
     ? getUnreadMessageCounts(user.id)
     : Promise.resolve({ total: 0, byConversationId: {} });
 
+  // Profile & Navigation polish batch: the hamburger menu's Account row and
+  // the bottom nav's Profile tab both show the signed-in user's own
+  // avatar/name now. Unlike isAdminPromise/unreadCountPromise above, this
+  // is genuinely awaited (not streamed) — getProfile() is a single
+  // indexed-PK lookup with no history of being slow (unlike the admin-role
+  // check this file's own comments describe fixing), so adding a second
+  // Suspense-streamed leaf here for two cosmetic UI elements isn't worth
+  // the extra complexity.
+  const profile = user
+    ? await getProfile(user.id).catch((error: unknown) => {
+        console.error("SiteHeader: failed to load profile", error);
+        return null;
+      })
+    : null;
+
   return (
     <>
-      <HeaderShell isAuthenticated={isAuthenticated} isAdminPromise={isAdminPromise} />
+      <HeaderShell
+        isAuthenticated={isAuthenticated}
+        isAdminPromise={isAdminPromise}
+        userDisplayName={profile?.displayName ?? null}
+        userAvatarUrl={profile?.avatarUrl ?? null}
+      />
       <MobileBottomNav
         isAuthenticated={isAuthenticated}
         currentUserId={user?.id ?? null}
         unreadCountPromise={unreadCountPromise}
+        userDisplayName={profile?.displayName ?? null}
+        userAvatarUrl={profile?.avatarUrl ?? null}
       />
     </>
   );

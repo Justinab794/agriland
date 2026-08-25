@@ -3,16 +3,19 @@
 import {
   Briefcase,
   Heart,
+  Home,
   Info,
   ListChecks,
   Menu,
+  MessageCircle,
   ShieldCheck,
   Sprout,
+  Store,
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Suspense, use, useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { Suspense, use, useEffect, useState, type ReactNode } from "react";
 
 import { useAuthModal } from "@/components/auth/auth-modal-provider";
 import { SignOutButton } from "@/components/auth/sign-out-button";
@@ -20,6 +23,7 @@ import { AgriLandLogo } from "@/components/brand/agriland-logo";
 import { Container } from "@/components/layout/container";
 import { useMobileMenu } from "@/components/layout/mobile-menu-provider";
 import { ListYourLandCta } from "@/components/listings/list-your-land-cta";
+import { UserAvatar } from "@/components/profiles/user-avatar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -45,6 +49,15 @@ const MOBILE_MENU_ID = "mobile-nav-menu";
 
 const MOBILE_NAV_LINK_CLASS =
   "rounded-lg px-3 py-3 text-base font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
+
+/** Section heading for the redesigned hamburger menu — Marketplace / Your Activity / Sell / Help, replacing the previous flat link list. */
+function MobileNavSectionLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase first:pt-1">
+      {children}
+    </p>
+  );
+}
 
 /**
  * Reads the streamed admin-status promise (see site-header.tsx) inside its
@@ -75,9 +88,14 @@ function AdminMenuLink({
 export function HeaderShell({
   isAuthenticated,
   isAdminPromise,
+  userDisplayName = null,
+  userAvatarUrl = null,
 }: {
   isAuthenticated: boolean;
   isAdminPromise: Promise<boolean>;
+  /** Only ever meaningful when `isAuthenticated` — shown next to the hamburger menu's Account link. Optional so every other existing caller of `HeaderShell` keeps working unchanged. */
+  userDisplayName?: string | null;
+  userAvatarUrl?: string | null;
 }) {
   const [scrolled, setScrolled] = useState(false);
   // Shared with the mobile bottom nav's "Menu" button, so both open the
@@ -86,6 +104,14 @@ export function HeaderShell({
   const { openAuthModal } = useAuthModal();
   const requireAuth = useRequireAuth();
   const router = useRouter();
+  const pathname = usePathname();
+
+  // Active-route highlighting for the hamburger menu (Profile & Navigation
+  // polish batch) — /messages matches its own conversation detail pages
+  // too (/messages/[id]), everything else is an exact match.
+  const isActivePath = (href: string) =>
+    href === "/messages" ? pathname.startsWith("/messages") : pathname === href;
+  const activeNavClass = "bg-primary/5 text-primary";
 
   useEffect(() => {
     function handleScroll() {
@@ -214,45 +240,59 @@ export function HeaderShell({
               </SheetTitle>
             </SheetHeader>
 
+            {/* Section-based marketplace navigation (Profile & Navigation
+                polish batch) — replaces the previous flat link list. Every
+                destination below is a route that already existed; nothing
+                here is new functionality, only grouping + section headings.
+                The old free-standing "Saved/My Listings moved here from the
+                bottom nav..." note still applies: those stay reachable here
+                without spending one of the bottom nav's five slots. */}
             <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+              <MobileNavSectionLabel>Marketplace</MobileNavSectionLabel>
+              <Link
+                href="/"
+                onClick={() => setMenuOpen(false)}
+                aria-current={isActivePath("/") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/") && activeNavClass,
+                )}
+              >
+                <Home className="size-4 shrink-0" aria-hidden="true" />
+                Home
+              </Link>
               <Link
                 href="/listings"
                 onClick={() => setMenuOpen(false)}
-                className={MOBILE_NAV_LINK_CLASS}
+                aria-current={isActivePath("/listings") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/listings") && activeNavClass,
+                )}
               >
+                <Store className="size-4 shrink-0" aria-hidden="true" />
                 Browse Listings
               </Link>
-              {NAV_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => setMenuOpen(false)}
-                  className={MOBILE_NAV_LINK_CLASS}
-                >
-                  {link.label}
-                </Link>
-              ))}
-
-              {/* Saved/My Listings moved here from the bottom nav (which now
-                  shows Home/My Listings/Post/Messages/Profile — see
-                  mobile-bottom-nav.tsx) so Saved Listings stays reachable on
-                  mobile without spending one of those five slots on it. The
-                  old "Messages" entry that lived here (actually a link to
-                  the legacy /account#enquiries Enquiries section, not real
-                  messaging) was removed in the polish batch — real
-                  messaging is the bottom nav's own Messages icon; the
-                  intended flow is Property Details → Message Owner →
-                  Conversation. */}
               <button
                 type="button"
                 onClick={() =>
                   closeMenuThen(() => requireAuth(isAuthenticated, () => router.push("/saved")))
                 }
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+                aria-current={isActivePath("/saved") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2 text-left",
+                  isActivePath("/saved") && activeNavClass,
+                )}
               >
                 <Heart className="size-4 shrink-0" aria-hidden="true" />
-                Saved Listings
+                Saved Properties
               </button>
+
+              <Separator className="my-2" />
+              <MobileNavSectionLabel>Your Activity</MobileNavSectionLabel>
               <button
                 type="button"
                 onClick={() =>
@@ -260,11 +300,34 @@ export function HeaderShell({
                     requireAuth(isAuthenticated, () => router.push("/my-listings")),
                   )
                 }
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+                aria-current={isActivePath("/my-listings") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2 text-left",
+                  isActivePath("/my-listings") && activeNavClass,
+                )}
               >
                 <ListChecks className="size-4 shrink-0" aria-hidden="true" />
                 My Listings
               </button>
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() => requireAuth(isAuthenticated, () => router.push("/messages")))
+                }
+                aria-current={isActivePath("/messages") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2 text-left",
+                  isActivePath("/messages") && activeNavClass,
+                )}
+              >
+                <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+                Messages
+              </button>
+
+              <Separator className="my-2" />
+              <MobileNavSectionLabel>Sell</MobileNavSectionLabel>
               <button
                 type="button"
                 onClick={() =>
@@ -286,10 +349,17 @@ export function HeaderShell({
                 List Your Land
               </button>
 
+              <Separator className="my-2" />
+              <MobileNavSectionLabel>Help</MobileNavSectionLabel>
               <Link
                 href="/about"
                 onClick={() => setMenuOpen(false)}
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+                aria-current={isActivePath("/about") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/about") && activeNavClass,
+                )}
               >
                 <Info className="size-4 shrink-0" aria-hidden="true" />
                 About Us
@@ -297,7 +367,12 @@ export function HeaderShell({
               <Link
                 href="/careers"
                 onClick={() => setMenuOpen(false)}
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2")}
+                aria-current={isActivePath("/careers") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/careers") && activeNavClass,
+                )}
               >
                 <Briefcase className="size-4 shrink-0" aria-hidden="true" />
                 Careers
@@ -319,9 +394,15 @@ export function HeaderShell({
                   <Link
                     href="/account"
                     onClick={() => setMenuOpen(false)}
-                    className={cn(buttonVariants({ variant: "outline" }), "w-full")}
+                    className={cn(
+                      buttonVariants({ variant: "outline" }),
+                      "h-auto w-full justify-start gap-2.5 py-2",
+                    )}
                   >
-                    Account
+                    <UserAvatar avatarUrl={userAvatarUrl} name={userDisplayName} size="sm" />
+                    <span className="min-w-0 flex-1 truncate text-left font-medium">
+                      {userDisplayName ?? "Account"}
+                    </span>
                   </Link>
                   <SignOutButton variant="ghost" className="w-full" onClick={() => setMenuOpen(false)} />
                 </>

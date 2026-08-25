@@ -6,11 +6,12 @@ import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
 import { MessageThread } from "@/components/messaging/message-thread";
+import { UserAvatar } from "@/components/profiles/user-avatar";
 import { formatPriceRecord } from "@/lib/listings/format";
 import { getListingById, getListingImages } from "@/lib/listings/queries";
 import { markConversationMessagesRead } from "@/lib/messaging/actions";
 import { getConversation, getConversationMessages } from "@/lib/messaging/queries";
-import { getPublicDisplayName } from "@/lib/profiles/queries";
+import { getPublicProfile } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -90,8 +91,8 @@ export default async function ConversationPage({
   });
 
   const listingPromise = getListingById(conversation.listingId);
-  const otherDisplayNamePromise = getPublicDisplayName(otherId).catch((error: unknown) => {
-    console.error("ConversationPage: failed to load display name", error);
+  const otherProfilePromise = getPublicProfile(otherId).catch((error: unknown) => {
+    console.error("ConversationPage: failed to load profile", error);
     return null;
   });
   const messagesPromise = getConversationMessages(conversationId);
@@ -99,13 +100,14 @@ export default async function ConversationPage({
   const listing = await listingPromise;
   const imagesPromise = listing ? getListingImages(listing.id) : Promise.resolve([]);
 
-  const [images, otherDisplayName, messages] = await Promise.all([
+  const [images, otherProfile, messages] = await Promise.all([
     imagesPromise,
-    otherDisplayNamePromise,
+    otherProfilePromise,
     messagesPromise,
     markReadPromise,
   ]);
   const thumbnail = images[0]?.imageUrl ?? null;
+  const otherDisplayName = otherProfile?.displayName ?? null;
 
   return (
     <>
@@ -129,15 +131,18 @@ export default async function ConversationPage({
           </Link>
 
           <div className="flex shrink-0 items-center gap-3 rounded-xl border border-border/80 p-3">
-            {thumbnail && (
-              <Image
-                src={thumbnail}
-                alt=""
-                width={56}
-                height={56}
-                className="size-14 shrink-0 rounded-lg object-cover"
-              />
-            )}
+            <div className="relative shrink-0">
+              <UserAvatar avatarUrl={otherProfile?.avatarUrl} name={otherDisplayName} size="lg" />
+              {thumbnail && (
+                <Image
+                  src={thumbnail}
+                  alt=""
+                  width={24}
+                  height={24}
+                  className="absolute -right-1 -bottom-1 size-6 rounded-md object-cover ring-2 ring-background"
+                />
+              )}
+            </div>
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-foreground">
                 {otherDisplayName ?? "AgriLand member"}

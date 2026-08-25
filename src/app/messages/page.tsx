@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { ConversationList, type ConversationListItem } from "@/components/messaging/conversation-list";
 import { getUnreadMessageCounts, getUserConversations } from "@/lib/messaging/queries";
-import { getPublicDisplayName } from "@/lib/profiles/queries";
+import { getPublicProfilesByIds } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -39,22 +39,32 @@ export default async function MessagesPage() {
     getUnreadMessageCounts(user.id),
   ]);
 
-  const items: ConversationListItem[] = await Promise.all(
-    conversations.map(async (conversation) => {
-      const otherId = conversation.buyerId === user.id ? conversation.ownerId : conversation.buyerId;
-      let otherDisplayName: string | null = null;
-      try {
-        otherDisplayName = await getPublicDisplayName(otherId);
-      } catch (error) {
-        console.error("MessagesPage: failed to load display name", error);
-      }
-      return {
-        conversation,
-        otherDisplayName,
-        unreadCount: unreadCounts.byConversationId[conversation.id] ?? 0,
-      };
-    }),
+  // Profile & Navigation polish batch: one batched profiles query for every
+  // conversation's other participant, replacing what was previously one
+  // getPublicDisplayName() call per conversation (a real N+1 — see
+  // getPublicProfilesByIds' own doc comment). Also picks up avatarUrl for
+  // free, in the same query, rather than a second round trip.
+  const otherIds = conversations.map((conversation) =>
+    conversation.buyerId === user.id ? conversation.ownerId : conversation.buyerId,
   );
+  let profilesById: Map<string, { displayName: string | null; avatarUrl: string | null }>;
+  try {
+    profilesById = await getPublicProfilesByIds(otherIds);
+  } catch (error) {
+    console.error("MessagesPage: failed to load profiles", error);
+    profilesById = new Map();
+  }
+
+  const items: ConversationListItem[] = conversations.map((conversation, index) => {
+    const otherId = otherIds[index];
+    const profile = otherId ? profilesById.get(otherId) : undefined;
+    return {
+      conversation,
+      otherDisplayName: profile?.displayName ?? null,
+      otherAvatarUrl: profile?.avatarUrl ?? null,
+      unreadCount: unreadCounts.byConversationId[conversation.id] ?? 0,
+    };
+  });
 
   return (
     <>

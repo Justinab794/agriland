@@ -111,12 +111,28 @@ Created by
   at creation, and the upload path is derived from that same listing), not
   by a second RLS check against `public.listings`.
 
+## Storage: `avatars` bucket (live — Profile & Navigation polish batch)
+
+Created by `supabase/migrations/20260827000000_add_profile_avatar.sql`,
+which also adds `public.profiles.avatar_url` (nullable `text`, same
+visibility as `display_name` — no new RLS policy on `profiles` itself, its
+existing row-level policies already cover every column).
+
+- **Public bucket** (`public = true`) — same reasoning as `listing-images`:
+  a profile picture is public-facing content, not private data, and this
+  avoids needing signed-URL machinery just to render an `<img>`.
+- **`file_size_limit`**: 2 MB per object (smaller than listing photos).
+  **`allowed_mime_types`**: `image/jpeg`, `image/png`, `image/webp`.
+- **Path convention**: `{userId}/{random}.{ext}` — a single top-level
+  folder per user, no listing/index nesting needed. See
+  `uploadAvatarFromBrowser()` in `src/lib/supabase/storage-client.ts`.
+- **RLS on `storage.objects`**, scoped to `bucket_id = 'avatars'`: anyone
+  can `SELECT`; a signed-in user can `INSERT`/`UPDATE`/`DELETE` only within
+  their own top-level folder — identical shape to the `listing-images`
+  policies above.
+
 ## Still planned (not yet created)
 
-- **`profiles`** — one row per authenticated user (owners and, optionally,
-  buyers who create accounts). Links to Supabase Auth's `auth.users`. Needed
-  before listing detail pages can show an owner's display name/phone from
-  real data instead of mock data.
 - **`saved_listings`** — a user "saving"/bookmarking a listing for later
   (server-side; today's bookmarking is client-only, via localStorage — see
   `src/lib/listings/bookmarks-store.tsx`).
@@ -124,6 +140,13 @@ Created by
   listing (not a chat system — just a lightweight contact/lead record).
 - **`reports`** — user-submitted reports against a listing or user, feeding
   reactive admin moderation.
+
+Note: `profiles`, `saved_listings`, `enquiries`, and `reports` above are
+already real tables in later migrations (`supabase/migrations/`) despite
+this section's heading — this doc predates several phases of work and
+hasn't been fully reconciled with the current schema. Treat the migrations
+directory as authoritative; fixing this doc's drift beyond the avatar
+addition above is out of scope for this batch.
 
 ## RLS policies (`listings` and `listing_images`)
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { AvatarUpload } from "@/components/account/avatar-upload";
 import { ProfileForm } from "@/components/account/profile-form";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Container } from "@/components/layout/container";
@@ -55,6 +56,11 @@ export default async function AccountPage() {
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-4">
+              <AvatarUpload
+                userId={user.id}
+                initialAvatarUrl={profile?.avatarUrl ?? null}
+                displayName={profile?.displayName ?? null}
+              />
               <div className="flex items-center justify-between rounded-lg border border-border/80 px-3 py-2.5">
                 <span className="text-sm text-muted-foreground">
                   Signed in as

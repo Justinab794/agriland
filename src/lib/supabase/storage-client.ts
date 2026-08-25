@@ -88,3 +88,43 @@ export async function deleteListingImageObjectFromBrowser(path: string): Promise
     // not worth failing the user-facing action over.
   }
 }
+
+/**
+ * Browser-side counterpart for the `avatars` Storage bucket (see
+ * supabase/migrations/20260827000000_add_profile_avatar.sql) — same
+ * client-side-upload reasoning as `uploadListingImageFromBrowser` above (a
+ * profile photo is small, but this keeps every image upload in this app on
+ * one consistent path). RLS on `storage.objects` (own top-level folder
+ * only) is the real authorization boundary, exactly as for listing images.
+ */
+const AVATARS_BUCKET = "avatars";
+
+export interface UploadedAvatar {
+  path: string;
+  publicUrl: string;
+}
+
+/** Uploads to `{userId}/{random}.{ext}` — a fresh, never-colliding filename every time; the caller is responsible for cleaning up the previous avatar object afterward (see `updateAvatarAction`). */
+export async function uploadAvatarFromBrowser(userId: string, file: File): Promise<UploadedAvatar> {
+  const supabase = createClient();
+  const path = `${userId}/${generateUUID()}.${safeExtension(file.name)}`;
+
+  const { error } = await supabase.storage
+    .from(AVATARS_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(AVATARS_BUCKET).getPublicUrl(path);
+  return { path, publicUrl: data.publicUrl };
+}
+
+export async function deleteAvatarObjectFromBrowser(path: string): Promise<void> {
+  try {
+    const supabase = createClient();
+    await supabase.storage.from(AVATARS_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}
