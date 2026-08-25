@@ -167,8 +167,29 @@ type ParseListingFieldsResult =
  * `createListingAction` rather than duplicated so edit's validation can
  * never drift from create's. Has no side effects (no Storage cleanup) — the
  * caller decides what to do with a rejection.
+ *
+ * `existingLocation` (edit only — `createListingAction` never passes it, so
+ * its behavior is unchanged) is the listing's own state/district as already
+ * stored in the database, read server-side by the caller — never trusted
+ * from the form. `listings.state`/`district` are plain text columns with no
+ * canonical CHECK constraint (see the migration), and predate the Phase
+ * 3H-B canonical geography system, so some real, already-published listings
+ * have state/district values that don't appear in today's canonical list
+ * (see `src/lib/geography/india.ts`'s own comment on real garbage values
+ * found in production). Without this exemption, resubmitting an edit form
+ * for one of those listings — even to change only the title — always fails
+ * this same validation, because the full form (every field, not just what
+ * the seller touched) is resubmitted every time. Submitting that exact,
+ * already-stored pair back unchanged is not "an arbitrary state/district
+ * string": it's the listing's own current, already-persisted location, so
+ * it's allowed through without a canonical-list check. Selecting anything
+ * else — a real edit to either field — still requires a valid canonical
+ * pair, exactly as before.
  */
-function parseAndValidateListingFields(formData: FormData): ParseListingFieldsResult {
+function parseAndValidateListingFields(
+  formData: FormData,
+  existingLocation?: { state: string; district: string },
+): ParseListingFieldsResult {
   const title = readString(formData, "title");
   const description = readString(formData, "description");
   const dealType = readString(formData, "dealType");
@@ -207,11 +228,18 @@ function parseAndValidateListingFields(formData: FormData): ParseListingFieldsRe
   if (!isValidLandType(landType)) {
     return { ok: false, message: "Select a valid land type." };
   }
-  if (!isValidIndiaState(state)) {
-    return { ok: false, message: "Select a valid state." };
-  }
-  if (!isValidDistrictForState(state, district)) {
-    return { ok: false, message: "Select a valid district for the selected state." };
+  const isUnchangedExistingLocation =
+    existingLocation !== undefined &&
+    state === existingLocation.state &&
+    district === existingLocation.district;
+
+  if (!isUnchangedExistingLocation) {
+    if (!isValidIndiaState(state)) {
+      return { ok: false, message: "Select a valid state." };
+    }
+    if (!isValidDistrictForState(state, district)) {
+      return { ok: false, message: "Select a valid district for the selected state." };
+    }
   }
   if (!isValidAcreage(acreage)) {
     return { ok: false, message: "Enter a valid land size in acres." };
@@ -558,7 +586,10 @@ export async function updateListingAction(
     return rejectWithCleanup("Archived listings can't be edited.", newImages);
   }
 
-  const parsed = parseAndValidateListingFields(formData);
+  const parsed = parseAndValidateListingFields(formData, {
+    state: listing.state,
+    district: listing.district,
+  });
   if (!parsed.ok) {
     return rejectWithCleanup(parsed.message, newImages);
   }

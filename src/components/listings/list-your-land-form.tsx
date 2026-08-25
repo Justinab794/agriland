@@ -340,6 +340,20 @@ function ListYourLandFormFields({
     initialCreateListingActionState,
   );
 
+  // A rejected submission returns to this same long, multi-card form with
+  // the error Alert rendered at the very top — invisible if the seller
+  // submitted from the Save Changes button at the bottom and the page
+  // doesn't move. Without this, "Saving…" simply reverts to "Save Changes"
+  // with no visible explanation, which is indistinguishable from nothing
+  // having happened at all. Scrolls only on an actual error, never on
+  // mount/success (the success card replaces this form entirely).
+  const errorAlertRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (state.status === "error") {
+      errorAlertRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [state]);
+
   const [dealType, setDealType] = useState<DealType>(initialListing?.dealType ?? "sale");
   const [priceUnit, setPriceUnit] = useState<PriceUnit>(initialListing?.priceUnit ?? "total");
 
@@ -512,7 +526,7 @@ function ListYourLandFormFields({
   return (
     <form action={formAction} className="flex flex-col gap-6">
       {state.status === "error" && (
-        <Alert variant="destructive">
+        <Alert variant="destructive" ref={errorAlertRef}>
           <AlertDescription>{state.message}</AlertDescription>
         </Alert>
       )}
