@@ -622,14 +622,14 @@ function ListYourLandFormFields({
                     key={type}
                     value={type}
                     className={cn(
-                      "flex touch-manipulation flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-border bg-card px-2 py-3 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
+                      "flex touch-manipulation flex-col items-center justify-center gap-1 rounded-lg border-2 border-border bg-card px-1.5 py-2 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
                       "hover:border-primary/40 hover:text-foreground",
                       "focus-visible:ring-3 focus-visible:ring-ring/50",
                       "data-checked:border-primary data-checked:bg-primary/8 data-checked:text-primary",
                     )}
                   >
-                    <Icon className="size-5" aria-hidden="true" />
-                    <span className="text-sm font-medium">{DEAL_TYPE_LABEL[type]}</span>
+                    <Icon className="size-4" aria-hidden="true" />
+                    <span className="text-xs font-medium">{DEAL_TYPE_LABEL[type]}</span>
                   </Radio.Root>
                 );
               })}
@@ -652,14 +652,16 @@ function ListYourLandFormFields({
                     key={type}
                     value={type}
                     className={cn(
-                      "flex touch-manipulation flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-border bg-card px-2 py-3 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
+                      "flex touch-manipulation flex-col items-center justify-center gap-1 rounded-lg border-2 border-border bg-card px-1.5 py-2 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
                       "hover:border-primary/40 hover:text-foreground",
                       "focus-visible:ring-3 focus-visible:ring-ring/50",
                       "data-checked:border-primary data-checked:bg-primary/8 data-checked:text-primary",
                     )}
                   >
-                    <Icon className="size-5" aria-hidden="true" />
-                    <span className="text-xs leading-tight font-medium">{LAND_TYPE_LABEL[type]}</span>
+                    <Icon className="size-4" aria-hidden="true" />
+                    <span className="text-[11px] leading-tight font-medium">
+                      {LAND_TYPE_LABEL[type]}
+                    </span>
                   </Radio.Root>
                 );
               })}
