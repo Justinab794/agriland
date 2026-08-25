@@ -514,6 +514,13 @@ export async function archiveListing(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/** Restores an archived listing back to published (Phase 4C) — symmetric with archiveListing. */
+export async function restoreListing(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("listings").update({ status: "published" }).eq("id", id);
+  if (error) throw error;
+}
+
 // ---------------------------------------------------------------------------
 // Saved listings (Phase 2D)
 //

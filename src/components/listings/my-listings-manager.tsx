@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 
 import { MyListingRow, STATUS_LABEL } from "@/components/listings/my-listing-row";
 import { buttonVariants } from "@/components/ui/button";
@@ -35,9 +35,28 @@ const STATUS_TABS: { value: "all" | ListingStatus; label: string }[] = [
  * triggers a new request; the whole point of fetching every status once is
  * that a seller's own listing count is small enough to filter in memory,
  * and RLS already guarantees this array only ever contains their own rows.
+ *
+ * The fetched array becomes local state (Phase 4C), not just a prop read
+ * directly: Archive/Restore (see `listing-lifecycle-actions.tsx`, wired via
+ * `MyListingRow`'s `onStatusChange`) need to move a listing between tabs the
+ * instant the server confirms the change, without a `router.refresh()`
+ * round trip re-fetching this whole page. `handleStatusChange` only ever
+ * applies a status the corresponding server action already confirmed —
+ * never a client-side guess.
  */
-export function MyListingsManager({ listings }: { listings: ListingRecordWithImages[] }) {
+export function MyListingsManager({
+  listings: initialListings,
+}: {
+  listings: ListingRecordWithImages[];
+}) {
+  const [listings, setListings] = useState(initialListings);
   const [activeTab, setActiveTab] = useState<"all" | ListingStatus>("all");
+
+  const handleStatusChange = useCallback((listingId: string, status: ListingStatus) => {
+    setListings((prev) =>
+      prev.map((listing) => (listing.id === listingId ? { ...listing, status } : listing)),
+    );
+  }, []);
 
   const counts = useMemo(() => {
     const result: Record<string, number> = { all: listings.length };
@@ -78,7 +97,7 @@ export function MyListingsManager({ listings }: { listings: ListingRecordWithIma
       ) : (
         <div className="flex flex-col gap-3">
           {filtered.map((listing) => (
-            <MyListingRow key={listing.id} listing={listing} />
+            <MyListingRow key={listing.id} listing={listing} onStatusChange={handleStatusChange} />
           ))}
         </div>
       )}

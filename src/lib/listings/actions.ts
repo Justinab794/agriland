@@ -10,6 +10,7 @@ import {
   deleteListingImage,
   getListingById,
   getListingImages,
+  restoreListing,
   updateListing,
 } from "@/lib/listings/queries";
 import type {
@@ -493,6 +494,48 @@ export async function archiveListingAction(listingId: string): Promise<ArchiveLi
     return { ok: true };
   } catch (error) {
     console.error("archiveListingAction: failed to archive listing", error);
+    return { ok: false, message: "Couldn't update this listing. Please try again." };
+  }
+}
+
+/**
+ * Restores an archived listing back to published (Phase 4C), symmetric with
+ * `archiveListingAction` above — same auth check, same ownership check
+ * (fetch-then-compare, on top of RLS's own `owner_id = auth.uid()`, for the
+ * same "clear error instead of a silent no-op" reason documented there),
+ * same reliance on RLS as the actual enforcement boundary.
+ *
+ * The one addition: restore only ever moves a listing from `archived` to
+ * `published`. A listing an admin has set to `rejected` (see
+ * `src/lib/admin/queries.ts`) is deliberately not restorable through this
+ * action — that status is admin-owned, not something this owner-facing
+ * lifecycle feature should be able to clear.
+ */
+export async function restoreListingAction(listingId: string): Promise<ArchiveListingActionResult> {
+  const user = await getAuthUser();
+  if (!user) {
+    return { ok: false, message: "You must be signed in." };
+  }
+
+  let listing;
+  try {
+    listing = await getListingById(listingId);
+  } catch (error) {
+    console.error("restoreListingAction: failed to load listing", error);
+    return { ok: false, message: "Something went wrong. Please try again." };
+  }
+  if (!listing || listing.ownerId !== user.id) {
+    return { ok: false, message: "You don't have permission to update this listing." };
+  }
+  if (listing.status !== "archived") {
+    return { ok: false, message: "Only archived listings can be restored." };
+  }
+
+  try {
+    await restoreListing(listingId);
+    return { ok: true };
+  } catch (error) {
+    console.error("restoreListingAction: failed to restore listing", error);
     return { ok: false, message: "Couldn't update this listing. Please try again." };
   }
 }

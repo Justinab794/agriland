@@ -2,7 +2,10 @@ import { ImageOff, MapPin } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { ArchiveListingButton } from "@/components/listings/archive-listing-button";
+import {
+  ArchiveListingButton,
+  RestoreListingButton,
+} from "@/components/listings/listing-lifecycle-actions";
 import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -47,15 +50,25 @@ export const STATUS_BADGE_VARIANT: Record<
  *
  * Edit (Phase 4B) links to the real, server-protected
  * `/my-listings/[id]/edit` route — hidden for archived listings, which
- * aren't editable (see that route's own doc comment for why). Archive
- * reuses the existing, unmodified `ArchiveListingButton`/
- * `archiveListingAction` — no new mutation.
+ * aren't editable (see that route's own doc comment for why). Archive/
+ * Restore (Phase 4C) are secondary, ghost-styled actions — deliberately
+ * lower emphasis than View/Edit — that each open a confirmation dialog
+ * before mutating anything (see `listing-lifecycle-actions.tsx`) and report
+ * the confirmed new status back up via `onStatusChange`, rather than this
+ * row (or its parent) trusting any client-side guess at the new status.
  */
-export function MyListingRow({ listing }: { listing: ListingRecordWithImages }) {
+export function MyListingRow({
+  listing,
+  onStatusChange,
+}: {
+  listing: ListingRecordWithImages;
+  onStatusChange: (listingId: string, status: ListingStatus) => void;
+}) {
   const coverImage = listing.images[0]?.imageUrl ?? null;
   const viewHref = `/listings/view/${listing.id}`;
   const editHref = `/my-listings/${listing.id}/edit`;
   const isArchived = listing.status === "archived";
+  const isPublished = listing.status === "published";
 
   return (
     <div className="flex gap-3 rounded-xl border border-border/80 bg-card p-3 ring-1 ring-foreground/5 sm:gap-4 sm:p-4">
@@ -113,7 +126,8 @@ export function MyListingRow({ listing }: { listing: ListingRecordWithImages }) 
             </Link>
           )}
         </div>
-        {!isArchived && <ArchiveListingButton listingId={listing.id} />}
+        {isPublished && <ArchiveListingButton listingId={listing.id} onStatusChange={onStatusChange} />}
+        {isArchived && <RestoreListingButton listingId={listing.id} onStatusChange={onStatusChange} />}
       </div>
     </div>
   );
