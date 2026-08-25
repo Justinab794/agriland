@@ -5,6 +5,7 @@ import { Container } from "@/components/layout/container";
 import { ActiveFilterChips } from "@/components/listings/active-filter-chips";
 import { FilterSidebar } from "@/components/listings/filter-sidebar";
 import { ListingGrid } from "@/components/listings/listing-grid";
+import { ListingsSearchBar } from "@/components/listings/listings-search-bar";
 import { MobileFilterSheet } from "@/components/listings/mobile-filter-sheet";
 import { ResumePendingAction } from "@/components/listings/resume-pending-action";
 import { SortSelect } from "@/components/listings/sort-select";
@@ -59,6 +60,8 @@ export default async function ListingsPage({
                 : `${listings.length} listing${listings.length === 1 ? "" : "s"} found`}
             </p>
           </div>
+
+          <ListingsSearchBar searchParams={rawSearchParams} />
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
