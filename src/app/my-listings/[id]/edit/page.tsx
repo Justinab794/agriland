@@ -1,8 +1,10 @@
+import { PenLine } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
 import { ListYourLandForm } from "@/components/listings/list-your-land-form";
+import { ListingProgressIndicator } from "@/components/listings/listing-progress-indicator";
 import { getListingById, getListingImages } from "@/lib/listings/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
@@ -58,15 +60,23 @@ export default async function EditListingPage({
   return (
     <>
       <main className="flex-1 py-8 sm:py-12">
-        <Container className="mx-auto flex max-w-2xl flex-col gap-6">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
-              Edit Listing
-            </h1>
-            <p className="mt-1 text-muted-foreground">
-              Update your listing&apos;s details. Changes are saved to your existing listing —
-              it stays live the whole time.
-            </p>
+        <Container className="mx-auto flex max-w-2xl flex-col gap-5">
+          <div className="flex flex-col gap-4">
+            <div className="flex items-start gap-3">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <PenLine className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  Edit Listing
+                </h1>
+                <p className="mt-1 text-sm text-muted-foreground sm:text-base">
+                  Update your listing&apos;s details. Changes are saved to your existing listing —
+                  it stays live the whole time.
+                </p>
+              </div>
+            </div>
+            <ListingProgressIndicator />
           </div>
           <ListYourLandForm
             ownerId={user.id}

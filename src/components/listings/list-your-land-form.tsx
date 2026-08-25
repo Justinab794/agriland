@@ -1,6 +1,23 @@
 "use client";
 
-import { ImagePlus, MapPin, X } from "lucide-react";
+import { Radio } from "@base-ui/react/radio";
+import { RadioGroup } from "@base-ui/react/radio-group";
+import {
+  Apple,
+  ChevronRight,
+  FileSignature,
+  ImagePlus,
+  IndianRupee,
+  KeyRound,
+  MapPin,
+  MapPinned,
+  Sprout,
+  Tag,
+  TreePalm,
+  Wheat,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -51,6 +68,7 @@ import {
 } from "@/lib/listings/format";
 import type {
   DealType,
+  LandType,
   ListingImageRecord,
   ListingRecord,
   PriceUnit,
@@ -123,6 +141,48 @@ function triStateFromBoolean(value: boolean | null | undefined): TriStateValue {
   if (value === true) return "true";
   if (value === false) return "false";
   return "";
+}
+
+/** Icons for the Deal Type / Land Type selectable cards (Polish batch) — comprehension aids only, the submitted values are still exactly `DEAL_TYPES`/`LAND_TYPES`. */
+const DEAL_TYPE_ICON: Record<DealType, LucideIcon> = {
+  sale: IndianRupee,
+  rent: KeyRound,
+  lease: FileSignature,
+};
+
+const LAND_TYPE_ICON: Record<LandType, LucideIcon> = {
+  agricultural: Sprout,
+  farmland: Wheat,
+  plantation: TreePalm,
+  orchard: Apple,
+};
+
+/**
+ * Icon badge + title (+ optional description) used by the redesigned
+ * top-of-form cards (Polish batch — Deal & Land Type / Listing Title /
+ * Location only). Sections below "Land & agricultural details" keep their
+ * original plain `<h2>` and are untouched.
+ */
+function FormSectionHeader({
+  icon: Icon,
+  title,
+  description,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description?: string;
+}) {
+  return (
+    <div className="flex items-start gap-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="size-4" aria-hidden="true" />
+      </span>
+      <div className="flex flex-col gap-0.5 pt-1">
+        <h2 className="font-heading text-base font-semibold text-foreground sm:text-lg">{title}</h2>
+        {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -355,7 +415,14 @@ function ListYourLandFormFields({
   }, [state]);
 
   const [dealType, setDealType] = useState<DealType>(initialListing?.dealType ?? "sale");
+  const [landType, setLandType] = useState<LandType>(initialListing?.landType ?? "agricultural");
   const [priceUnit, setPriceUnit] = useState<PriceUnit>(initialListing?.priceUnit ?? "total");
+  // Live character count only (Polish batch) — the Title `Input` below stays
+  // uncontrolled (`defaultValue`, no `value`), so this never affects what's
+  // actually submitted; it just mirrors the DOM input's length for display.
+  // No new validation: `maxLength` on the input already caps typed input at
+  // MAX_TITLE_LENGTH exactly as before.
+  const [titleLength, setTitleLength] = useState(initialListing?.title?.length ?? 0);
 
   const [electricityAvailable, setElectricityAvailable] = useState<TriStateValue>(
     triStateFromBoolean(initialListing?.electricityAvailable),
@@ -531,49 +598,94 @@ function ListYourLandFormFields({
         </Alert>
       )}
 
-      <Card>
+      <Card className="animate-in fade-in slide-in-from-bottom-2 duration-500">
         <CardContent className="flex flex-col gap-5">
-          <h2 className="font-semibold text-foreground">Deal &amp; land type</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-dealType">Deal type</Label>
-              <Select name="dealType" value={dealType} onValueChange={handleDealTypeChange}>
-                <SelectTrigger id="listing-dealType" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {DEAL_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {DEAL_TYPE_LABEL[type]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-landType">Land type</Label>
-              <Select name="landType" defaultValue={initialListing?.landType ?? "agricultural"}>
-                <SelectTrigger id="listing-landType" className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {LAND_TYPES.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {LAND_TYPE_LABEL[type]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          <FormSectionHeader
+            icon={Tag}
+            title="Deal & Land Type"
+            description="What are you listing, and how?"
+          />
+
+          <div className="flex flex-col gap-2">
+            <Label id="listing-dealType-label">Deal type</Label>
+            <RadioGroup
+              aria-labelledby="listing-dealType-label"
+              name="dealType"
+              value={dealType}
+              onValueChange={(next) => next && handleDealTypeChange(next as DealType)}
+              className="grid grid-cols-3 gap-2"
+            >
+              {DEAL_TYPES.map((type) => {
+                const Icon = DEAL_TYPE_ICON[type];
+                return (
+                  <Radio.Root
+                    key={type}
+                    value={type}
+                    className={cn(
+                      "flex touch-manipulation flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-border bg-card px-2 py-3 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
+                      "hover:border-primary/40 hover:text-foreground",
+                      "focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "data-checked:border-primary data-checked:bg-primary/8 data-checked:text-primary",
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                    <span className="text-sm font-medium">{DEAL_TYPE_LABEL[type]}</span>
+                  </Radio.Root>
+                );
+              })}
+            </RadioGroup>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Label id="listing-landType-label">Land type</Label>
+            <RadioGroup
+              aria-labelledby="listing-landType-label"
+              name="landType"
+              value={landType}
+              onValueChange={(next) => next && setLandType(next as LandType)}
+              className="grid grid-cols-2 gap-2 sm:grid-cols-4"
+            >
+              {LAND_TYPES.map((type) => {
+                const Icon = LAND_TYPE_ICON[type];
+                return (
+                  <Radio.Root
+                    key={type}
+                    value={type}
+                    className={cn(
+                      "flex touch-manipulation flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-border bg-card px-2 py-3 text-center text-muted-foreground outline-none transition-all duration-200 select-none",
+                      "hover:border-primary/40 hover:text-foreground",
+                      "focus-visible:ring-3 focus-visible:ring-ring/50",
+                      "data-checked:border-primary data-checked:bg-primary/8 data-checked:text-primary",
+                    )}
+                  >
+                    <Icon className="size-5" aria-hidden="true" />
+                    <span className="text-xs leading-tight font-medium">{LAND_TYPE_LABEL[type]}</span>
+                  </Radio.Root>
+                );
+              })}
+            </RadioGroup>
           </div>
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="flex flex-col gap-5">
-          <h2 className="font-semibold text-foreground">Listing title</h2>
+      <Card
+        className="animate-in fade-in slide-in-from-bottom-2 duration-500"
+        style={{ animationDelay: "75ms" }}
+      >
+        <CardContent className="flex flex-col gap-4">
+          <FormSectionHeader icon={Tag} title="Listing Title" />
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="listing-title">Title</Label>
+            <div className="flex items-center justify-between">
+              <Label htmlFor="listing-title">Title</Label>
+              <span
+                className={cn(
+                  "text-xs tabular-nums",
+                  titleLength > MAX_TITLE_LENGTH * 0.9 ? "text-destructive" : "text-muted-foreground",
+                )}
+              >
+                {titleLength}/{MAX_TITLE_LENGTH}
+              </span>
+            </div>
             <Input
               id="listing-title"
               name="title"
@@ -582,6 +694,8 @@ function ListYourLandFormFields({
               maxLength={MAX_TITLE_LENGTH}
               placeholder="12 Acre Coffee & Pepper Plantation"
               defaultValue={initialListing?.title}
+              onChange={(event) => setTitleLength(event.target.value.length)}
+              className="h-11 text-base"
             />
             <p className="text-xs text-muted-foreground">
               Mention size and standout features — this is what buyers see first.
@@ -590,111 +704,165 @@ function ListYourLandFormFields({
         </CardContent>
       </Card>
 
-      <Card>
+      <Card
+        className="animate-in fade-in slide-in-from-bottom-2 duration-500"
+        style={{ animationDelay: "150ms" }}
+      >
         <CardContent className="flex flex-col gap-5">
-          <h2 className="font-semibold text-foreground">Location</h2>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-state">State</Label>
-              <Select name="state" value={selectedState} onValueChange={handleStateChange}>
-                <SelectTrigger id="listing-state" className="w-full">
-                  <SelectValue placeholder="Select a state" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectLabel>States</SelectLabel>
-                    {INDIA_STATES.map((stateName) => (
-                      <SelectItem key={stateName} value={stateName}>
-                        {stateName}
+          <FormSectionHeader
+            icon={MapPinned}
+            title="Location"
+            description="Where is the property located?"
+          />
+
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
+              <div className="flex flex-col gap-1.5 sm:flex-1">
+                <Label htmlFor="listing-state">State</Label>
+                <Select name="state" value={selectedState} onValueChange={handleStateChange}>
+                  <SelectTrigger id="listing-state" className="w-full">
+                    <SelectValue placeholder="Select a state" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectLabel>States</SelectLabel>
+                      {INDIA_STATES.map((stateName) => (
+                        <SelectItem key={stateName} value={stateName}>
+                          {stateName}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                    <SelectSeparator />
+                    <SelectGroup>
+                      <SelectLabel>Union Territories</SelectLabel>
+                      {INDIA_UNION_TERRITORIES.map((stateName) => (
+                        <SelectItem key={stateName} value={stateName}>
+                          {stateName}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </div>
+              {/* Visual-only connector — State → District. Points down while
+                  stacked on mobile, right once the two Selects sit side by
+                  side from `sm:` up; the same element just rotates. */}
+              <div className="flex items-center justify-center py-0.5 sm:pb-2.5">
+                <ChevronRight
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4 shrink-0 rotate-90 transition-colors duration-300 sm:rotate-0",
+                    selectedState ? "text-primary" : "text-muted-foreground/50",
+                  )}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5 sm:flex-1">
+                <Label htmlFor="listing-district">District</Label>
+                <Select
+                  key={selectedState}
+                  name="district"
+                  value={selectedDistrict}
+                  onValueChange={(next) => next && setSelectedDistrict(next)}
+                  disabled={!selectedState}
+                >
+                  <SelectTrigger id="listing-district" className="w-full">
+                    <SelectValue
+                      placeholder={selectedState ? "Select a district" : "Select a state first"}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {districtOptions.map((district) => (
+                      <SelectItem key={district} value={district}>
+                        {district}
                       </SelectItem>
                     ))}
-                  </SelectGroup>
-                  <SelectSeparator />
-                  <SelectGroup>
-                    <SelectLabel>Union Territories</SelectLabel>
-                    {INDIA_UNION_TERRITORIES.map((stateName) => (
-                      <SelectItem key={stateName} value={stateName}>
-                        {stateName}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-district">District</Label>
-              <Select
-                key={selectedState}
-                name="district"
-                value={selectedDistrict}
-                onValueChange={(next) => next && setSelectedDistrict(next)}
-                disabled={!selectedState}
-              >
-                <SelectTrigger id="listing-district" className="w-full">
-                  <SelectValue
-                    placeholder={selectedState ? "Select a district" : "Select a state first"}
-                  />
-                </SelectTrigger>
-                <SelectContent>
-                  {districtOptions.map((district) => (
-                    <SelectItem key={district} value={district}>
-                      {district}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-village">Village (optional)</Label>
-              <Input
-                id="listing-village"
-                name="village"
-                placeholder="Mudigere"
-                defaultValue={initialListing?.village ?? undefined}
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="listing-locality">Locality (optional)</Label>
-              <Input
-                id="listing-locality"
-                name="locality"
-                placeholder="Near NH-73"
-                defaultValue={initialListing?.locality ?? undefined}
-              />
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="listing-village" className="flex items-center gap-1.5">
+                  Village
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    Optional
+                  </span>
+                </Label>
+                <Input
+                  id="listing-village"
+                  name="village"
+                  placeholder="Mudigere"
+                  defaultValue={initialListing?.village ?? undefined}
+                />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="listing-locality" className="flex items-center gap-1.5">
+                  Locality
+                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                    Optional
+                  </span>
+                </Label>
+                <Input
+                  id="listing-locality"
+                  name="locality"
+                  placeholder="Near NH-73"
+                  defaultValue={initialListing?.locality ?? undefined}
+                />
+              </div>
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label>Property Location (optional)</Label>
-            <p className="text-xs text-muted-foreground">
-              Select the exact location of the property on the map. This is separate from the
-              address fields above and helps buyers find it.
-            </p>
+            <Label className="flex items-center gap-1.5">
+              Property Location
+              <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                Optional
+              </span>
+            </Label>
             {selectedLocation ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-                <span className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                  <MapPin className="size-4 text-primary" aria-hidden="true" />
-                  Property location selected
+              <div className="flex animate-in items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 fade-in zoom-in-95 duration-300">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <MapPin className="size-5" aria-hidden="true" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-semibold text-foreground">Location selected</span>
+                  <span className="truncate text-xs text-muted-foreground tabular-nums">
+                    {selectedLocation.lat.toFixed(4)}, {selectedLocation.lng.toFixed(4)}
+                  </span>
                 </span>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
+                  className="shrink-0"
                   onClick={() => setLocationPickerOpen(true)}
                 >
-                  Change location
+                  Change
                 </Button>
               </div>
             ) : (
-              <Button
+              <button
                 type="button"
-                variant="outline"
                 onClick={() => setLocationPickerOpen(true)}
-                className="w-full gap-1.5 sm:w-fit"
+                className="group flex w-full touch-manipulation items-center gap-3 rounded-xl border-2 border-dashed border-border bg-muted/30 p-3.5 text-left outline-none transition-colors duration-200 hover:border-primary/50 hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50"
               >
-                <MapPin className="size-4" aria-hidden="true" />
-                Select location on map
-              </Button>
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105">
+                  <MapPin className="size-5" aria-hidden="true" />
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-semibold text-foreground">
+                    Select location on map
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Pin the exact spot — helps buyers find it faster
+                  </span>
+                </span>
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5"
+                />
+              </button>
             )}
             <input type="hidden" name="latitude" value={selectedLocation?.lat ?? ""} />
             <input type="hidden" name="longitude" value={selectedLocation?.lng ?? ""} />
