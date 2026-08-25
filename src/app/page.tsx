@@ -12,7 +12,7 @@ import { WhyAgriLand } from "@/components/listings/why-agriland";
 import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { realListingToCardView, type ListingCardView } from "@/lib/listings/card-view";
-import { getAvailableStates, searchPublishedListings } from "@/lib/listings/queries";
+import { searchPublishedListings } from "@/lib/listings/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 import { cn } from "@/lib/utils";
 
@@ -20,16 +20,11 @@ export default async function Home() {
   const user = await getAuthUser();
   const isAuthenticated = Boolean(user);
 
-  let states: string[] = [];
   let listings: ListingCardView[] = [];
   let loadError = false;
 
   try {
-    const [fetchedStates, published] = await Promise.all([
-      getAvailableStates(),
-      searchPublishedListings({}, "newest"),
-    ]);
-    states = fetchedStates;
+    const published = await searchPublishedListings({}, "newest");
     listings = published.map(realListingToCardView);
   } catch (error) {
     console.error("Home: failed to load published listings", error);
@@ -46,7 +41,7 @@ export default async function Home() {
       <main className="flex-1">
         <section className="bg-primary/5 py-3 sm:py-6">
           <Container className="flex flex-col gap-3 sm:gap-5">
-            <HomeSearchBar states={states} />
+            <HomeSearchBar />
             <CategoryShortcuts />
           </Container>
         </section>

@@ -1,6 +1,7 @@
 "use server";
 
 import { isUserSuspended } from "@/lib/admin/queries";
+import { isValidDistrictForState, isValidIndiaState } from "@/lib/geography/india";
 import type { CreateListingActionState } from "@/lib/listings/action-state";
 import { addListingImage, archiveListing, createListing, getListingById } from "@/lib/listings/queries";
 import type { DocumentStatus, Terrain, UploadedListingImageInput, WaterSource } from "@/lib/listings/types";
@@ -203,11 +204,11 @@ export async function createListingAction(
   if (!isValidLandType(landType)) {
     return rejectWithCleanup("Select a valid land type.", uploadedImages);
   }
-  if (!state) {
-    return rejectWithCleanup("State is required.", uploadedImages);
+  if (!isValidIndiaState(state)) {
+    return rejectWithCleanup("Select a valid state.", uploadedImages);
   }
-  if (!district) {
-    return rejectWithCleanup("District is required.", uploadedImages);
+  if (!isValidDistrictForState(state, district)) {
+    return rejectWithCleanup("Select a valid district for the selected state.", uploadedImages);
   }
   if (!isValidAcreage(acreage)) {
     return rejectWithCleanup("Enter a valid land size in acres.", uploadedImages);

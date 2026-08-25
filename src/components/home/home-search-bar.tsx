@@ -5,28 +5,35 @@ import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { INDIA_STATES, INDIA_UNION_TERRITORIES } from "@/lib/geography/india";
 import { ANY_VALUE } from "@/lib/listings/query-params";
 
 /**
- * Homepage search bar (Phase 3H-A, refined in 3H-A cleanup). Submits a
+ * Homepage search bar (Phase 3H-A, refined in 3H-A cleanup; location
+ * options replaced with canonical geography in Phase 3H-B). Submits a
  * native GET to `/listings`, reusing the exact same query params
  * `/listings` already parses (`q` → free-text search, `state` → exact-state
  * filter — see `parseListingSearchParams` / `searchPublishedListings`), so
  * "All India" (the `ANY_VALUE` sentinel, omitted from the querystring) and
  * every real state option genuinely filter real Supabase listings —
- * nothing here is decorative. Advanced filters (deal type, land type,
- * size, budget) remain on `/listings` itself via
- * `FilterSidebar`/`MobileFilterSheet`, unchanged.
+ * nothing here is decorative.
  *
- * This select is also the placeholder for the richer location picker
- * planned for a later batch (State → District → locality) — until then it
- * stays exactly what it already was: a plain, working state filter.
+ * The 28 states + 8 union territories come from
+ * `src/lib/geography/india.ts`, a fixed list independent of
+ * `public.listings` — never from `getAvailableStates()`, which derives its
+ * options from whatever `state` strings are already in the database
+ * (including typos and test values — see the Phase 3H-B report). Advanced
+ * filters (deal type, land type, size, budget) remain on `/listings`
+ * itself via `FilterSidebar`/`MobileFilterSheet`, unchanged.
  */
-export function HomeSearchBar({ states }: { states: string[] }) {
+export function HomeSearchBar() {
   return (
     <form
       action="/listings"
@@ -52,11 +59,24 @@ export function HomeSearchBar({ states }: { states: string[] }) {
         </SelectTrigger>
         <SelectContent>
           <SelectItem value={ANY_VALUE}>All India</SelectItem>
-          {states.map((state) => (
-            <SelectItem key={state} value={state}>
-              {state}
-            </SelectItem>
-          ))}
+          <SelectSeparator />
+          <SelectGroup>
+            <SelectLabel>States</SelectLabel>
+            {INDIA_STATES.map((state) => (
+              <SelectItem key={state} value={state}>
+                {state}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+          <SelectSeparator />
+          <SelectGroup>
+            <SelectLabel>Union Territories</SelectLabel>
+            {INDIA_UNION_TERRITORIES.map((state) => (
+              <SelectItem key={state} value={state}>
+                {state}
+              </SelectItem>
+            ))}
+          </SelectGroup>
         </SelectContent>
       </Select>
       <Button

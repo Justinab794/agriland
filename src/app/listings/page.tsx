@@ -10,7 +10,7 @@ import { MobileFilterSheet } from "@/components/listings/mobile-filter-sheet";
 import { ResumePendingAction } from "@/components/listings/resume-pending-action";
 import { SortSelect } from "@/components/listings/sort-select";
 import { realListingToCardView, type ListingCardView } from "@/lib/listings/card-view";
-import { getAvailableStates, searchPublishedListings } from "@/lib/listings/queries";
+import { searchPublishedListings } from "@/lib/listings/queries";
 import { parseListingSearchParams } from "@/lib/listings/query-params";
 import { getAuthUser } from "@/lib/supabase/auth";
 
@@ -27,16 +27,11 @@ export default async function ListingsPage({
   const user = await getAuthUser();
   const isAuthenticated = Boolean(user);
 
-  let states: string[] = [];
   let listings: ListingCardView[] = [];
   let loadError = false;
 
   try {
-    const [fetchedStates, published] = await Promise.all([
-      getAvailableStates(),
-      searchPublishedListings(filters, sort),
-    ]);
-    states = fetchedStates;
+    const published = await searchPublishedListings(filters, sort);
     listings = published.map(realListingToCardView);
   } catch (error) {
     console.error("ListingsPage: failed to load published listings", error);
@@ -65,7 +60,7 @@ export default async function ListingsPage({
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <MobileFilterSheet states={states} filters={filters} sort={sort} />
+              <MobileFilterSheet filters={filters} sort={sort} />
               <ActiveFilterChips filters={filters} searchParams={rawSearchParams} />
             </div>
             <Suspense fallback={null}>
@@ -74,7 +69,7 @@ export default async function ListingsPage({
           </div>
 
           <div className="flex flex-col gap-6 lg:flex-row">
-            <FilterSidebar states={states} filters={filters} sort={sort} />
+            <FilterSidebar filters={filters} sort={sort} />
             <div className="flex-1">
               {loadError ? (
                 <div className="rounded-xl border border-dashed border-destructive/40 bg-destructive/5 py-16 text-center text-muted-foreground">

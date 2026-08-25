@@ -21,13 +21,21 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { LocationPickerDialog } from "@/components/listings/location-picker-dialog";
 import { TriStateField, type TriStateValue } from "@/components/listings/tri-state-field";
+import {
+  getDistrictsForState,
+  INDIA_STATES,
+  INDIA_UNION_TERRITORIES,
+} from "@/lib/geography/india";
 import {
   initialCreateListingActionState,
   type CreateListingActionState,
@@ -222,6 +230,22 @@ function ListYourLandFormFields({
   );
   const [locationPickerOpen, setLocationPickerOpen] = useState(false);
 
+  // Canonical state/district (Phase 3H-B) — replaces free-text Inputs that
+  // previously let anything through (see src/lib/geography/india.ts for
+  // why: real submitted values included "Karanataka", "Andrapradesh",
+  // "sdfsdf"). District options are entirely derived from the selected
+  // state, so switching state always clears a now-possibly-invalid district
+  // rather than leaving a stale one selected.
+  const [selectedState, setSelectedState] = useState("");
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const districtOptions = getDistrictsForState(selectedState);
+
+  function handleStateChange(next: string | null) {
+    if (!next) return;
+    setSelectedState(next);
+    setSelectedDistrict("");
+  }
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<File[]>([]);
   const [imageNotice, setImageNotice] = useState<string | null>(null);
@@ -401,11 +425,53 @@ function ListYourLandFormFields({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-state">State</Label>
-              <Input id="listing-state" name="state" required placeholder="Karnataka" />
+              <Select name="state" value={selectedState} onValueChange={handleStateChange}>
+                <SelectTrigger id="listing-state" className="w-full">
+                  <SelectValue placeholder="Select a state" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectLabel>States</SelectLabel>
+                    {INDIA_STATES.map((stateName) => (
+                      <SelectItem key={stateName} value={stateName}>
+                        {stateName}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>Union Territories</SelectLabel>
+                    {INDIA_UNION_TERRITORIES.map((stateName) => (
+                      <SelectItem key={stateName} value={stateName}>
+                        {stateName}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-district">District</Label>
-              <Input id="listing-district" name="district" required placeholder="Chikkamagaluru" />
+              <Select
+                key={selectedState}
+                name="district"
+                value={selectedDistrict}
+                onValueChange={(next) => next && setSelectedDistrict(next)}
+                disabled={!selectedState}
+              >
+                <SelectTrigger id="listing-district" className="w-full">
+                  <SelectValue
+                    placeholder={selectedState ? "Select a district" : "Select a state first"}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {districtOptions.map((district) => (
+                    <SelectItem key={district} value={district}>
+                      {district}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="listing-village">Village (optional)</Label>

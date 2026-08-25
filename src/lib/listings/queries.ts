@@ -100,26 +100,6 @@ export async function searchListings(
   return sortListings(filtered, sort);
 }
 
-/**
- * States actually present across both data sources — never invent options
- * the data can't back. Merges mock listing states with real published
- * listing states (Phase 2C) so the location filter/search dropdowns can
- * find a real listing even if it's in a state no mock listing uses.
- */
-export async function getAvailableStates(): Promise<string[]> {
-  const mockStates = MOCK_LISTINGS.map((listing) => listing.location.state);
-
-  const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("listings")
-    .select("state")
-    .eq("status", "published");
-  if (error) throw error;
-
-  const realStates = data.map((row) => row.state);
-  return Array.from(new Set([...mockStates, ...realStates])).sort();
-}
-
 export async function getAvailableDistricts(state?: string): Promise<string[]> {
   const scoped = state
     ? MOCK_LISTINGS.filter((listing) => listing.location.state === state)

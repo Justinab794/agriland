@@ -4,10 +4,14 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { INDIA_STATES, INDIA_UNION_TERRITORIES } from "@/lib/geography/india";
 import { LAND_TYPE_LABEL } from "@/lib/listings/format";
 import { ANY_VALUE } from "@/lib/listings/query-params";
 import type { LandType, ListingFilters } from "@/lib/listings/types";
@@ -19,14 +23,12 @@ const LAND_TYPES: LandType[] = ["agricultural", "farmland", "plantation", "orcha
  * bottom sheet. Native `name`/`defaultValue`/`defaultChecked` only — no
  * client state of its own, so it works inside either a plain `<form>` or a
  * Sheet's `<form>` without needing to be a Client Component itself.
+ *
+ * State options come from the canonical `src/lib/geography/india.ts` list
+ * (Phase 3H-B) — never from listing-derived data, which is how "Karanataka"
+ * and "sdfsdf" became selectable before.
  */
-export function FilterFields({
-  states,
-  filters,
-}: {
-  states: string[];
-  filters: ListingFilters;
-}) {
+export function FilterFields({ filters }: { filters: ListingFilters }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1.5">
@@ -69,11 +71,24 @@ export function FilterFields({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={ANY_VALUE}>Any state</SelectItem>
-            {states.map((state) => (
-              <SelectItem key={state} value={state}>
-                {state}
-              </SelectItem>
-            ))}
+            <SelectSeparator />
+            <SelectGroup>
+              <SelectLabel>States</SelectLabel>
+              {INDIA_STATES.map((state) => (
+                <SelectItem key={state} value={state}>
+                  {state}
+                </SelectItem>
+              ))}
+            </SelectGroup>
+            <SelectSeparator />
+            <SelectGroup>
+              <SelectLabel>Union Territories</SelectLabel>
+              {INDIA_UNION_TERRITORIES.map((state) => (
+                <SelectItem key={state} value={state}>
+                  {state}
+                </SelectItem>
+              ))}
+            </SelectGroup>
           </SelectContent>
         </Select>
       </div>

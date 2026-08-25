@@ -17,11 +17,9 @@ import type { ListingFilters, SortOption } from "@/lib/listings/types";
 import { cn } from "@/lib/utils";
 
 export function MobileFilterSheet({
-  states,
   filters,
   sort,
 }: {
-  states: string[];
   filters: ListingFilters;
   sort: SortOption;
 }) {
@@ -45,7 +43,7 @@ export function MobileFilterSheet({
             <SheetTitle>Filters</SheetTitle>
           </SheetHeader>
           <div className="px-4">
-            <FilterFields states={states} filters={filters} />
+            <FilterFields filters={filters} />
           </div>
           {filters.query && <input type="hidden" name="q" value={filters.query} />}
           {sort !== "relevance" && <input type="hidden" name="sort" value={sort} />}
