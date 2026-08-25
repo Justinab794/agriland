@@ -22,6 +22,7 @@ export function FilterSidebar({
     >
       <h2 className="font-semibold text-foreground">Filters</h2>
       <FilterFields states={states} filters={filters} />
+      {filters.query && <input type="hidden" name="q" value={filters.query} />}
       {sort !== "relevance" && <input type="hidden" name="sort" value={sort} />}
       <div className="flex flex-col gap-2">
         <Button type="submit" className="w-full">

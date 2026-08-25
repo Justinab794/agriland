@@ -47,6 +47,7 @@ export function MobileFilterSheet({
           <div className="px-4">
             <FilterFields states={states} filters={filters} />
           </div>
+          {filters.query && <input type="hidden" name="q" value={filters.query} />}
           {sort !== "relevance" && <input type="hidden" name="sort" value={sort} />}
           <SheetFooter className="flex-row gap-2">
             <Link
