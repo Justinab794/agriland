@@ -398,16 +398,50 @@ export async function getListingById(id: string): Promise<ListingRecord | null> 
   return data ? mapListingRow(data) : null;
 }
 
-/** All listings owned by a user, any status — for a future "my listings" account view. */
-export async function getListingsByOwner(ownerId: string): Promise<ListingRecord[]> {
+/**
+ * All listings owned by a user, any status — powers `/my-listings` (Phase
+ * 4A). Images are attached via the same batched second-query pattern
+ * `searchPublishedListings`/`getSavedListingsForUser` already use (listings,
+ * then their images in one `in()` query) — never one request per card, and
+ * this remains true no matter how many listings an owner has. `owner_id =
+ * ownerId` here is a convenience filter, not the security boundary: the
+ * existing "Owners can read their own listings" RLS policy independently
+ * restricts every row this query can ever see to the caller's own, exactly
+ * like every other read in this file.
+ */
+export async function getListingsByOwner(ownerId: string): Promise<ListingRecordWithImages[]> {
   const supabase = await createClient();
-  const { data, error } = await supabase
+  const { data: listingRows, error } = await supabase
     .from("listings")
     .select()
     .eq("owner_id", ownerId)
     .order("created_at", { ascending: false });
   if (error) throw error;
-  return data.map(mapListingRow);
+  if (listingRows.length === 0) return [];
+
+  const listingIds = listingRows.map((row) => row.id);
+  const { data: imageRows, error: imagesError } = await supabase
+    .from("listing_images")
+    .select()
+    .in("listing_id", listingIds)
+    .order("sort_order", { ascending: true });
+  if (imagesError) throw imagesError;
+
+  const imagesByListingId = new Map<string, ListingImageRecord[]>();
+  for (const row of imageRows) {
+    const image = mapListingImageRow(row);
+    const existing = imagesByListingId.get(image.listingId);
+    if (existing) {
+      existing.push(image);
+    } else {
+      imagesByListingId.set(image.listingId, [image]);
+    }
+  }
+
+  return listingRows.map((row) => {
+    const listing = mapListingRow(row);
+    return { ...listing, images: imagesByListingId.get(listing.id) ?? [] };
+  });
 }
 
 /** Images for a listing, in display order. */
