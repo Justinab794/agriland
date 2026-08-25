@@ -8,7 +8,7 @@ import { UserAvatar } from "@/components/profiles/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatRelativeTime } from "@/lib/messaging/format";
-import type { ConversationWithListingTitle } from "@/lib/messaging/types";
+import type { ConversationWithContext } from "@/lib/messaging/types";
 import type { Database } from "@/lib/supabase/database.types";
 import { getRealtimeReadyClient } from "@/lib/supabase/realtime-client";
 import { cn } from "@/lib/utils";
@@ -23,7 +23,7 @@ function formatUnreadBadge(count: number): string {
 }
 
 export interface ConversationListItem {
-  conversation: ConversationWithListingTitle;
+  conversation: ConversationWithContext;
   otherDisplayName: string | null;
   otherAvatarUrl: string | null;
   unreadCount: number;
@@ -35,6 +35,13 @@ export interface ConversationListItem {
  * hold live unread state — every field is still resolved server-side by
  * the /messages page; this component owns no data access of its own beyond
  * the Realtime subscription below.
+ *
+ * "Unify conversations by participant pair" batch: the person is the row's
+ * primary identity (the whole point of that batch — a conversation is no
+ * longer tied to one listing), so the subtitle is now the conversation's
+ * most recent message body, WhatsApp-style, with the listing that message
+ * referenced (if any) shown as a small secondary line above it — never
+ * implying the conversation belongs exclusively to that property.
  *
  * Realtime uses the same `getRealtimeReadyClient()` helper (and the same
  * session-then-setAuth sequencing already proven in message-thread.tsx) as
@@ -155,13 +162,18 @@ export function ConversationList({
                     )}
                   </span>
                 </div>
+                {conversation.latestListingTitle && (
+                  <p className="truncate text-[11px] font-medium text-primary/80">
+                    {conversation.latestListingTitle}
+                  </p>
+                )}
                 <p
                   className={cn(
                     "truncate text-xs",
                     isUnread ? "font-medium text-foreground" : "text-muted-foreground",
                   )}
                 >
-                  {conversation.listingTitle}
+                  {conversation.lastMessageBody ?? "No messages yet"}
                 </p>
               </div>
             </Link>

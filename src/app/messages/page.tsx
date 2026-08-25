@@ -73,7 +73,7 @@ export default async function MessagesPage() {
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground">Messages</h1>
             <p className="mt-1 text-muted-foreground">
-              Conversations with buyers and owners about specific listings.
+              Conversations with buyers and owners about your properties.
             </p>
           </div>
 

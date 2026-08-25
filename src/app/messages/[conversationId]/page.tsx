@@ -10,13 +10,27 @@ import { UserAvatar } from "@/components/profiles/user-avatar";
 import { formatPriceRecord } from "@/lib/listings/format";
 import { getListingById, getListingImages } from "@/lib/listings/queries";
 import { markConversationMessagesRead } from "@/lib/messaging/actions";
-import { getConversation, getConversationMessages } from "@/lib/messaging/queries";
+import {
+  getConversation,
+  getConversationMessages,
+  isListingOwnedByParticipant,
+} from "@/lib/messaging/queries";
+import type { Message } from "@/lib/messaging/types";
 import { getPublicProfile } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
   title: "Conversation",
 };
+
+/** The most recent listing any message in `messages` references, or `null` if none do. `messages` is already chronological (oldest first — see `getConversationMessages`), so this scans from the end. */
+function latestListingIdFromMessages(messages: Message[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const listingId = messages[i]?.listingId;
+    if (listingId) return listingId;
+  }
+  return null;
+}
 
 /**
  * One conversation's detail view (Phase 3B-3). Reuses the real
@@ -40,32 +54,42 @@ export const metadata: Metadata = {
  * `min-h-0` wrapper there. `SiteHeader` itself is now rendered by the root
  * layout (Phase 3B-8), not this page — only `<main>` remains here.
  *
- * Phase 3B-11 (perf batch 4): waterfall reduced from 5 sequential stages
- * to 2. `getAuthUser()`/`getConversation()` are independent (the latter
- * doesn't take `user` as a parameter — RLS scopes it on its own) and now
- * run in parallel. `markConversationMessagesRead()` no longer runs as its
- * own trailing sequential step — it depends on nothing fetched below, so
- * it's started immediately and awaited *alongside* the listing/profile/
- * messages/images work instead of after it, absorbing its cost into the
- * existing critical path instead of adding to it. It is NOT converted to
- * a fire-and-forget call: an un-awaited promise in a Server Component
- * isn't guaranteed to finish before a serverless function is torn down,
- * and Next's `after()` API — the supported tool for exactly that — can't
- * be used here, because `after()` forbids calling `cookies()` from a
- * Server Component's callback, and this action transitively calls
- * `cookies()` via `getAuthUser()`/the Supabase server client on every
- * call. Genuinely awaiting it, just concurrently, is what's actually safe.
- * `getListingImages` now starts the instant `listing` resolves, instead of
- * waiting for the (unrelated) profile/messages fetches to finish too.
- * No query, action, or RLS policy was modified — same functions, same
- * calls, only the ordering changed.
+ * "Unify conversations by participant pair" batch: a conversation no
+ * longer has one fixed listing (see `Conversation.listingId`'s own doc
+ * comment), so the header's property card is now resolved from context
+ * instead of read directly off the conversation (this page no longer
+ * calls `getListingById(conversation.listingId)` anywhere — that field is
+ * deprecated, see its own doc comment):
+ *   - an explicit `?listingId=` query param — set by `MessageOwnerButton`
+ *     when the visit started from a specific property — takes priority,
+ *     but only once verified to belong to one of this conversation's two
+ *     participants (`isListingOwnedByParticipant`); a manually-edited URL
+ *     pointing at an unrelated person's listing is discarded entirely,
+ *     never shown as this thread's context and never passed to
+ *     `MessageThread` as something to tag outgoing messages with — the
+ *     same validation `sendMessage` itself independently re-applies
+ *     server-side regardless of what this page does or doesn't catch;
+ *   - otherwise, the most recent listing this conversation's own messages
+ *     actually reference (derived from `messages`, already fetched below —
+ *     no extra query for this fallback case). Every message's own
+ *     `listing_id` is already guaranteed to belong to one of the two
+ *     participants — by `sendMessage`'s validation for anything sent after
+ *     this batch, and by construction for anything backfilled from the
+ *     pre-existing one-listing-per-conversation data — so this fallback
+ *     needs no separate validation of its own.
+ * When neither resolves to anything, the header shows just the person —
+ * no property card, and no "no longer available" placeholder either,
+ * since there was never a property to begin with.
  */
 export default async function ConversationPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ conversationId: string }>;
+  searchParams: Promise<{ listingId?: string }>;
 }) {
   const { conversationId } = await params;
+  const { listingId: explicitListingId } = await searchParams;
 
   const [user, conversation] = await Promise.all([
     getAuthUser(),
@@ -90,22 +114,56 @@ export default async function ConversationPage({
     console.error("ConversationPage: failed to mark messages read", error);
   });
 
-  const listingPromise = getListingById(conversation.listingId);
   const otherProfilePromise = getPublicProfile(otherId).catch((error: unknown) => {
     console.error("ConversationPage: failed to load profile", error);
     return null;
   });
   const messagesPromise = getConversationMessages(conversationId);
+  // Only fetched here when the visit came with explicit context — the
+  // fallback (deriving a listing id from the messages themselves) can't
+  // start until `messages` has resolved, so it happens after this
+  // Promise.all instead of inside it.
+  const explicitListingPromise = explicitListingId
+    ? getListingById(explicitListingId).catch((error: unknown) => {
+        console.error("ConversationPage: failed to load explicit listing context", error);
+        return null;
+      })
+    : Promise.resolve(null);
 
-  const listing = await listingPromise;
-  const imagesPromise = listing ? getListingImages(listing.id) : Promise.resolve([]);
-
-  const [images, otherProfile, messages] = await Promise.all([
-    imagesPromise,
-    otherProfilePromise,
+  const [messages, otherProfile, explicitListingRaw] = await Promise.all([
     messagesPromise,
+    otherProfilePromise,
+    explicitListingPromise,
     markReadPromise,
   ]);
+
+  // A ?listingId= only counts as this thread's context once verified to
+  // belong to one of its two participants — see the doc comment above.
+  const explicitListing =
+    explicitListingRaw && isListingOwnedByParticipant(conversation, explicitListingRaw.ownerId)
+      ? explicitListingRaw
+      : null;
+  // Mirrors `explicitListing`, not the raw query param — this is what
+  // `MessageThread` receives for tagging outgoing messages, so a
+  // discarded/invalid context never gets attached to anything the user
+  // sends, and never causes `sendMessage`'s own validation to reject an
+  // otherwise-normal message the user only wanted to send without any
+  // property context at all.
+  const activeListingId = explicitListing ? (explicitListingId ?? null) : null;
+
+  let displayListing = explicitListing;
+  let displayListingId = explicitListing ? (explicitListingId ?? null) : null;
+  if (!displayListing) {
+    displayListingId = latestListingIdFromMessages(messages);
+    if (displayListingId) {
+      displayListing = await getListingById(displayListingId).catch((error: unknown) => {
+        console.error("ConversationPage: failed to load fallback listing context", error);
+        return null;
+      });
+    }
+  }
+
+  const images = displayListing ? await getListingImages(displayListing.id) : [];
   const thumbnail = images[0]?.imageUrl ?? null;
   const otherDisplayName = otherProfile?.displayName ?? null;
 
@@ -147,15 +205,17 @@ export default async function ConversationPage({
               <p className="truncate font-medium text-foreground">
                 {otherDisplayName ?? "AgriLand member"}
               </p>
-              {listing ? (
+              {displayListing ? (
                 <Link
-                  href={`/listings/view/${listing.id}`}
+                  href={`/listings/view/${displayListing.id}`}
                   className="block truncate text-sm text-muted-foreground transition-colors hover:text-primary hover:underline"
                 >
-                  {listing.title} · {formatPriceRecord(listing)}
+                  {displayListing.title} · {formatPriceRecord(displayListing)}
                 </Link>
               ) : (
-                <p className="truncate text-sm text-muted-foreground">Listing no longer available</p>
+                displayListingId && (
+                  <p className="truncate text-sm text-muted-foreground">Listing no longer available</p>
+                )
               )}
             </div>
           </div>
@@ -164,6 +224,7 @@ export default async function ConversationPage({
             conversationId={conversation.id}
             currentUserId={user.id}
             initialMessages={messages}
+            activeListingId={activeListingId}
           />
         </Container>
       </main>

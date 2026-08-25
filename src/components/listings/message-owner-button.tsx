@@ -48,7 +48,14 @@ export function MessageOwnerButton({
     setPending(true);
     const result = await getOrCreateConversationForListing(listingId);
     if (result.ok) {
-      router.push(`/messages/${result.conversation.id}`);
+      // The listingId query param is the "you arrived from this property"
+      // context the conversation page reads (see
+      // src/app/messages/[conversationId]/page.tsx) — it's what any
+      // message sent during this visit gets tagged with, and what the
+      // header shows as the current property context. Opening/reusing the
+      // conversation itself never auto-sends anything just because that
+      // context changed.
+      router.push(`/messages/${result.conversation.id}?listingId=${listingId}`);
     } else {
       setPending(false);
       showToast(result.message);

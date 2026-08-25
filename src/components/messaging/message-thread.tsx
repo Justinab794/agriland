@@ -50,6 +50,7 @@ function mapMessageRow(row: MessageRow): Message {
     body: row.body,
     createdAt: row.created_at,
     readAt: row.read_at,
+    listingId: row.listing_id,
   };
 }
 
@@ -94,10 +95,20 @@ export function MessageThread({
   conversationId,
   currentUserId,
   initialMessages,
+  activeListingId = null,
 }: {
   conversationId: string;
   currentUserId: string;
   initialMessages: Message[];
+  /**
+   * "Unify conversations by participant pair" batch: the listing (if any)
+   * this specific visit to the conversation started from — see the
+   * `listingId` query param read by the page and set by
+   * `MessageOwnerButton`. Attached to every message sent while this
+   * component instance stays mounted; never inferred or auto-attached
+   * from the conversation's own history.
+   */
+  activeListingId?: string | null;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const [body, setBody] = useState("");
@@ -250,7 +261,7 @@ export function MessageThread({
     if (!trimmed || sending) return;
 
     setSending(true);
-    const result = await sendMessage(conversationId, trimmed);
+    const result = await sendMessage(conversationId, trimmed, activeListingId);
     setSending(false);
 
     if (result.ok) {

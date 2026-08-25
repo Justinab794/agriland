@@ -10,8 +10,9 @@ import {
   createConversation,
   createMessage,
   deleteMessageRow,
-  findConversationForListingAndBuyer,
+  findConversationBetweenUsers,
   getConversation,
+  isListingOwnedByParticipant,
   markMessagesRead,
   touchConversationLastMessageAt,
 } from "@/lib/messaging/queries";
@@ -34,10 +35,16 @@ const MAX_BODY_LENGTH = 4000;
  */
 
 /**
- * Returns the buyer's existing conversation about this listing, or creates
- * one. `ownerId` is never taken from the caller — it's derived from the
- * real listing row. Self-messaging (the signed-in user is the listing's own
- * owner) is rejected before any insert is attempted.
+ * Returns the caller's existing conversation with this listing's owner, or
+ * creates one — still keyed off a `listingId` so the owner can be
+ * resolved (and self-messaging rejected) server-side, but the lookup/
+ * creation itself is by the two participants, not the listing (see
+ * `findConversationBetweenUsers`/`createConversation`'s own doc comments —
+ * this is the "unify conversations by participant pair" fix). `ownerId` is
+ * never taken from the caller — it's derived from the real listing row.
+ * Deliberately never sends a message itself: opening/reusing a
+ * conversation from a listing must never auto-post anything just because
+ * the user arrived via a different property than last time.
  */
 export async function getOrCreateConversationForListing(
   listingId: string,
@@ -55,14 +62,13 @@ export async function getOrCreateConversationForListing(
     return { ok: false, message: "You can't message yourself about your own listing." };
   }
 
-  const existing = await findConversationForListingAndBuyer(listingId, user.id);
+  const existing = await findConversationBetweenUsers(user.id, listing.ownerId);
   if (existing) {
     return { ok: true, conversation: existing };
   }
 
   try {
     const conversation = await createConversation({
-      listingId,
       buyerId: user.id,
       ownerId: listing.ownerId,
     });
@@ -79,8 +85,35 @@ export async function getOrCreateConversationForListing(
  * verified by re-reading the conversation through RLS: a non-participant
  * gets `null` back from `getConversation`, which is treated as "not a
  * member" without ever needing an explicit membership query.
+ *
+ * `listingId` is optional context: when the composer knows which property
+ * this message is about (the user arrived at this conversation via that
+ * listing's "Message Owner" — see the `listingId` query param read by
+ * `src/app/messages/[conversationId]/page.tsx`), it's attached to the
+ * message; otherwise the message is sent with no property context, which
+ * is a normal, allowed state.
+ *
+ * Security correction: `listingId`, when given, is now verified — not just
+ * relied on via the `messages.listing_id` foreign key (which only
+ * guarantees it's *a* real listing, not a *relevant* one). It must belong
+ * to one of this exact conversation's two participants (checked with
+ * `isListingOwnedByParticipant`, against the conversation this function
+ * already loaded and verified membership for — never trusted from the
+ * client, and never re-derived from the listing itself, since the
+ * listing's owner alone says nothing about who's allowed to send into this
+ * conversation). A listing belonging to some unrelated third party is
+ * rejected outright, with a clear error, rather than silently dropped —
+ * this can't happen from the normal "Message Owner" flow, so surfacing it
+ * plainly is more honest than quietly stripping it. This has no bearing on
+ * *conversation* authorization either way (see the migration's own comment
+ * on the messages INSERT policy) — it only ever prevented a message being
+ * mislabeled with the wrong property context.
  */
-export async function sendMessage(conversationId: string, body: string): Promise<SendMessageResult> {
+export async function sendMessage(
+  conversationId: string,
+  body: string,
+  listingId?: string | null,
+): Promise<SendMessageResult> {
   const user = await getAuthUser();
   if (!user) {
     return { ok: false, message: "You must be signed in to send a message." };
@@ -96,8 +129,28 @@ export async function sendMessage(conversationId: string, body: string): Promise
     return { ok: false, message: "Conversation not found." };
   }
 
+  let validatedListingId: string | null = null;
+  if (listingId) {
+    const listing = await getListingById(listingId);
+    if (!listing) {
+      return { ok: false, message: "That listing could not be found." };
+    }
+    if (!isListingOwnedByParticipant(conversation, listing.ownerId)) {
+      return {
+        ok: false,
+        message: "That listing doesn't belong to either participant in this conversation.",
+      };
+    }
+    validatedListingId = listing.id;
+  }
+
   try {
-    const message = await createMessage({ conversationId, senderId: user.id, body: trimmedBody });
+    const message = await createMessage({
+      conversationId,
+      senderId: user.id,
+      body: trimmedBody,
+      listingId: validatedListingId,
+    });
     await touchConversationLastMessageAt(conversationId);
     return { ok: true, message };
   } catch (error) {

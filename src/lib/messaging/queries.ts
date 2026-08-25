@@ -1,6 +1,6 @@
 import type {
   Conversation,
-  ConversationWithListingTitle,
+  ConversationWithContext,
   Message,
 } from "@/lib/messaging/types";
 import { createClient } from "@/lib/supabase/server";
@@ -8,15 +8,15 @@ import type { Database } from "@/lib/supabase/database.types";
 
 /**
  * Data-access layer for `public.conversations` / `public.messages`
- * (Phase 3B-2). Follows the same convention as `src/lib/listings/queries.ts`
- * / `src/lib/reports/queries.ts`: plain, RLS-respecting functions that take
- * already-resolved ids as explicit parameters rather than calling
- * `getAuthUser()` themselves — identity resolution and orchestration live
- * one layer up, in `src/lib/messaging/actions.ts`. RLS (see the migration)
- * is the actual authorization boundary; every export here is only ever as
- * safe as the policies on those two tables.
- *
- * No UI calls any of this yet — see the Phase 3B-2 report.
+ * (Phase 3B-2; redesigned in the "unify conversations by participant
+ * pair" batch — see that migration's own comment). Follows the same
+ * convention as `src/lib/listings/queries.ts` / `src/lib/reports/queries.ts`:
+ * plain, RLS-respecting functions that take already-resolved ids as
+ * explicit parameters rather than calling `getAuthUser()` themselves —
+ * identity resolution and orchestration live one layer up, in
+ * `src/lib/messaging/actions.ts`. RLS (see the migration) is the actual
+ * authorization boundary; every export here is only ever as safe as the
+ * policies on those two tables.
  */
 
 type ConversationRow = Database["public"]["Tables"]["conversations"]["Row"];
@@ -33,6 +33,23 @@ function mapConversationRow(row: ConversationRow): Conversation {
   };
 }
 
+/**
+ * Whether `listingOwnerId` is one of a conversation's two participants —
+ * the only listings a message inside that conversation is ever allowed to
+ * reference (security correction: neither participant should be able to
+ * tag a message with a listing belonging to some unrelated third party,
+ * even though doing so can't bypass conversation membership itself — see
+ * `sendMessage`'s own doc comment). Pure, no DB access — both call sites
+ * (`sendMessage`, and the conversation page's explicit-context
+ * validation) already have the conversation and listing loaded.
+ */
+export function isListingOwnedByParticipant(
+  conversation: Pick<Conversation, "buyerId" | "ownerId">,
+  listingOwnerId: string,
+): boolean {
+  return listingOwnerId === conversation.buyerId || listingOwnerId === conversation.ownerId;
+}
+
 function mapMessageRow(row: MessageRow): Message {
   return {
     id: row.id,
@@ -41,46 +58,55 @@ function mapMessageRow(row: MessageRow): Message {
     body: row.body,
     createdAt: row.created_at,
     readAt: row.read_at,
+    listingId: row.listing_id,
   };
 }
 
 /**
- * The existing conversation for this (listing, buyer) pair, if one already
- * exists — the UNIQUE(listing_id, buyer_id) constraint guarantees at most
- * one match. Used by `getOrCreateConversationForListing` before deciding
- * whether to insert a new row.
+ * The existing conversation between two specific users, if one already
+ * exists — regardless of which of them is `buyer_id`/`owner_id` on that
+ * row. A conversation's identity is now the unordered pair of its two
+ * participants (see the migration's unique index on
+ * `(least(buyer_id, owner_id), greatest(buyer_id, owner_id))`), not a
+ * listing, so this checks both possible role orderings and that unique
+ * index guarantees at most one row can ever match either way — safe to
+ * use `.maybeSingle()`. Used by `getOrCreateConversationForListing` before
+ * deciding whether to insert a new row.
  */
-export async function findConversationForListingAndBuyer(
-  listingId: string,
-  buyerId: string,
+export async function findConversationBetweenUsers(
+  userIdA: string,
+  userIdB: string,
 ): Promise<Conversation | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("conversations")
     .select()
-    .eq("listing_id", listingId)
-    .eq("buyer_id", buyerId)
+    .or(
+      `and(buyer_id.eq.${userIdA},owner_id.eq.${userIdB}),and(buyer_id.eq.${userIdB},owner_id.eq.${userIdA})`,
+    )
     .maybeSingle();
   if (error) throw error;
   return data ? mapConversationRow(data) : null;
 }
 
 /**
- * Creates a conversation. RLS independently re-verifies that `ownerId`
- * genuinely matches the real, published listing's owner — this function
- * does not itself look anything up; the caller
- * (`getOrCreateConversationForListing`) is responsible for resolving
- * `ownerId` from a real listing row, never from client input.
+ * Creates a conversation between two people. RLS independently
+ * re-verifies that `ownerId` genuinely owns at least one published
+ * listing (see the migration) — this function does not itself look
+ * anything up; the caller (`getOrCreateConversationForListing`) is
+ * responsible for resolving `ownerId` from a real listing row, never from
+ * client input. Deliberately does not accept a `listingId` — new
+ * conversations no longer record one (see `Conversation.listingId`'s own
+ * doc comment); property context lives on individual messages instead.
  */
 export async function createConversation(input: {
-  listingId: string;
   buyerId: string;
   ownerId: string;
 }): Promise<Conversation> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("conversations")
-    .insert({ listing_id: input.listingId, buyer_id: input.buyerId, owner_id: input.ownerId })
+    .insert({ buyer_id: input.buyerId, owner_id: input.ownerId })
     .select()
     .single();
   if (error) throw error;
@@ -101,13 +127,27 @@ export async function getConversation(conversationId: string): Promise<Conversat
 
 /**
  * Every conversation `userId` is a participant in (as buyer OR owner),
- * newest-activity first, with each listing's title attached. Two queries
- * total (conversations, then listing titles `in (...)`), never one request
- * per conversation — same pattern as `getEnquiriesForOwner`.
+ * newest-activity first, with inbox-list display context attached: the
+ * conversation's single most recent message (its body, for the list row's
+ * subtitle), and — if that message has one — the title of the listing it
+ * referenced. A conversation no longer has one fixed listing (see
+ * `Conversation.listingId`'s doc comment), so this is necessarily derived
+ * from messages, not read directly off the conversation row.
+ *
+ * Three queries total, regardless of how many conversations `userId` has —
+ * never one request per conversation:
+ *   1. the conversations themselves;
+ *   2. every message in all of them, newest-first, reduced in memory to
+ *      "the first (i.e. latest) message seen per conversation_id" — the
+ *      query builder has no `DISTINCT ON`/window-function support, so this
+ *      is the batched equivalent; fine at this app's message volumes, but
+ *      worth revisiting (e.g. an RPC using `DISTINCT ON`) if a user's
+ *      total message count ever grows large enough for fetching every
+ *      message to matter;
+ *   3. the titles of whichever listings those latest messages reference
+ *      (skipped entirely if none do).
  */
-export async function getUserConversations(
-  userId: string,
-): Promise<ConversationWithListingTitle[]> {
+export async function getUserConversations(userId: string): Promise<ConversationWithContext[]> {
   const supabase = await createClient();
   const { data: conversationRows, error } = await supabase
     .from("conversations")
@@ -117,18 +157,46 @@ export async function getUserConversations(
   if (error) throw error;
   if (conversationRows.length === 0) return [];
 
-  const listingIds = Array.from(new Set(conversationRows.map((row) => row.listing_id)));
-  const { data: listingRows, error: listingsError } = await supabase
-    .from("listings")
-    .select("id, title")
-    .in("id", listingIds);
-  if (listingsError) throw listingsError;
+  const conversationIds = conversationRows.map((row) => row.id);
+  const { data: messageRows, error: messagesError } = await supabase
+    .from("messages")
+    .select("conversation_id, body, listing_id")
+    .in("conversation_id", conversationIds)
+    .order("created_at", { ascending: false });
+  if (messagesError) throw messagesError;
 
-  const titleByListingId = new Map(listingRows.map((row) => [row.id, row.title]));
-  return conversationRows.map((row) => ({
-    ...mapConversationRow(row),
-    listingTitle: titleByListingId.get(row.listing_id) ?? "Listing",
-  }));
+  const latestByConversationId = new Map<string, { body: string; listingId: string | null }>();
+  for (const row of messageRows) {
+    if (!latestByConversationId.has(row.conversation_id)) {
+      latestByConversationId.set(row.conversation_id, { body: row.body, listingId: row.listing_id });
+    }
+  }
+
+  const listingIds = Array.from(
+    new Set(
+      Array.from(latestByConversationId.values())
+        .map((latest) => latest.listingId)
+        .filter((id): id is string => id !== null),
+    ),
+  );
+  let titleByListingId = new Map<string, string>();
+  if (listingIds.length > 0) {
+    const { data: listingRows, error: listingsError } = await supabase
+      .from("listings")
+      .select("id, title")
+      .in("id", listingIds);
+    if (listingsError) throw listingsError;
+    titleByListingId = new Map(listingRows.map((row) => [row.id, row.title]));
+  }
+
+  return conversationRows.map((row) => {
+    const latest = latestByConversationId.get(row.id) ?? null;
+    return {
+      ...mapConversationRow(row),
+      lastMessageBody: latest?.body ?? null,
+      latestListingTitle: latest?.listingId ? (titleByListingId.get(latest.listingId) ?? null) : null,
+    };
+  });
 }
 
 /** Sets `last_message_at` on a conversation to now — called after a message is successfully inserted. */
@@ -158,16 +226,27 @@ export async function getConversationMessages(conversationId: string): Promise<M
  * and that the caller is a participant in `conversationId` — this function
  * does not itself check membership; the caller (`sendMessage` in
  * `actions.ts`) resolves and verifies both before calling this.
+ * `listingId` is optional — a message doesn't have to be about a specific
+ * property; when given, the `messages.listing_id` foreign key is the only
+ * guarantee this function relies on (it must name a real listing) — RLS
+ * never inspects this column's value when deciding whether the insert is
+ * allowed, so it cannot be used to influence conversation authorization.
  */
 export async function createMessage(input: {
   conversationId: string;
   senderId: string;
   body: string;
+  listingId?: string | null;
 }): Promise<Message> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("messages")
-    .insert({ conversation_id: input.conversationId, sender_id: input.senderId, body: input.body })
+    .insert({
+      conversation_id: input.conversationId,
+      sender_id: input.senderId,
+      body: input.body,
+      listing_id: input.listingId ?? null,
+    })
     .select()
     .single();
   if (error) throw error;

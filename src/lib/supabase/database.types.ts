@@ -280,7 +280,7 @@ export type Database = {
         Relationships: [];
         Row: {
           id: string;
-          listing_id: string;
+          listing_id: string | null;
           buyer_id: string;
           owner_id: string;
           created_at: string;
@@ -288,7 +288,7 @@ export type Database = {
         };
         Insert: {
           id?: string;
-          listing_id: string;
+          listing_id?: string | null;
           buyer_id: string;
           owner_id: string;
           created_at?: string;
@@ -296,7 +296,7 @@ export type Database = {
         };
         Update: {
           id?: string;
-          listing_id?: string;
+          listing_id?: string | null;
           buyer_id?: string;
           owner_id?: string;
           created_at?: string;
@@ -312,6 +312,7 @@ export type Database = {
           body: string;
           created_at: string;
           read_at: string | null;
+          listing_id: string | null;
         };
         Insert: {
           id?: string;
@@ -320,6 +321,7 @@ export type Database = {
           body: string;
           created_at?: string;
           read_at?: string | null;
+          listing_id?: string | null;
         };
         Update: {
           id?: string;
@@ -328,6 +330,7 @@ export type Database = {
           body?: string;
           created_at?: string;
           read_at?: string | null;
+          listing_id?: string | null;
         };
       };
     };
