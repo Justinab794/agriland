@@ -76,7 +76,11 @@ export default async function ListingsPage({
                   We couldn&apos;t load listings right now. Please try again shortly.
                 </div>
               ) : (
-                <ListingGrid listings={listings} isAuthenticated={isAuthenticated} />
+                <ListingGrid
+                  listings={listings}
+                  isAuthenticated={isAuthenticated}
+                  variant="marketplace"
+                />
               )}
             </div>
           </div>

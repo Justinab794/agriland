@@ -5,7 +5,6 @@ import {
   Heart,
   Info,
   ListChecks,
-  MessageCircle,
   Menu,
   ShieldCheck,
   Sprout,
@@ -234,10 +233,16 @@ export function HeaderShell({
                 </Link>
               ))}
 
-              {/* Saved/My Listings/Messages moved here from the bottom nav
-                  (which now shows Home/My Listings/Post/Messages/Profile —
-                  see mobile-bottom-nav.tsx) so Saved Listings stays reachable
-                  on mobile without spending one of those five slots on it. */}
+              {/* Saved/My Listings moved here from the bottom nav (which now
+                  shows Home/My Listings/Post/Messages/Profile — see
+                  mobile-bottom-nav.tsx) so Saved Listings stays reachable on
+                  mobile without spending one of those five slots on it. The
+                  old "Messages" entry that lived here (actually a link to
+                  the legacy /account#enquiries Enquiries section, not real
+                  messaging) was removed in the polish batch — real
+                  messaging is the bottom nav's own Messages icon; the
+                  intended flow is Property Details → Message Owner →
+                  Conversation. */}
               <button
                 type="button"
                 onClick={() =>
@@ -260,19 +265,6 @@ export function HeaderShell({
                 <ListChecks className="size-4 shrink-0" aria-hidden="true" />
                 My Listings
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  closeMenuThen(() =>
-                    requireAuth(isAuthenticated, () => router.push("/account#enquiries")),
-                  )
-                }
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
-              >
-                <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
-                Messages
-              </button>
-
               <button
                 type="button"
                 onClick={() =>

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { ProfileForm } from "@/components/account/profile-form";
-import { OwnerEnquiries } from "@/components/account/owner-enquiries";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { Container } from "@/components/layout/container";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +12,6 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { getEnquiriesForOwner } from "@/lib/listings/queries";
 import { getProfile } from "@/lib/profiles/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
@@ -29,23 +27,21 @@ export default async function AccountPage() {
 
   const identifier = user.email ?? user.phone ?? "Unknown";
 
-  // Phase 3A: fired concurrently via Promise.all rather than two sequential
-  // round trips. (Phase 3B-1: My Listings — and its own getListingsByOwner
+  // Phase 3A: (Phase 3B-1: My Listings — and its own getListingsByOwner
   // read — moved to the dedicated /my-listings route, so this page no
   // longer fetches or renders it at all; fetching it here unused would be
-  // exactly the kind of wasted round trip Phase 3A was fixing.)
-  const [profile, enquiries] = await Promise.all([
-    getProfile(user.id).catch((error: unknown): Awaited<ReturnType<typeof getProfile>> => {
+  // exactly the kind of wasted round trip Phase 3A was fixing.) The
+  // "Enquiries Received" section (and its getEnquiriesForOwner fetch) was
+  // removed from this page in the polish batch — Property Details' own
+  // Message Owner flow is the intended destination now. The underlying
+  // enquiries system (public.enquiries, ContactOwnerDialog, RLS) is
+  // untouched; this only removes where an owner could browse them.
+  const profile = await getProfile(user.id).catch(
+    (error: unknown): Awaited<ReturnType<typeof getProfile>> => {
       console.error("AccountPage: failed to load profile", error);
       return null;
-    }),
-    getEnquiriesForOwner(user.id).catch(
-      (error: unknown): Awaited<ReturnType<typeof getEnquiriesForOwner>> => {
-        console.error("AccountPage: failed to load enquiries", error);
-        return [];
-      },
-    ),
-  ]);
+    },
+  );
 
   return (
     <>
@@ -71,18 +67,6 @@ export default async function AccountPage() {
               </div>
               <ProfileForm initialDisplayName={profile?.displayName ?? null} />
               <SignOutButton variant="outline" className="w-full" />
-            </CardContent>
-          </Card>
-
-          <Card id="enquiries" className="scroll-mt-20">
-            <CardHeader>
-              <CardTitle className="text-xl">Enquiries Received</CardTitle>
-              <CardDescription>
-                People who&apos;ve contacted you about your listings.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <OwnerEnquiries enquiries={enquiries} />
             </CardContent>
           </Card>
         </Container>

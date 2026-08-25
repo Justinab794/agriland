@@ -14,8 +14,10 @@ export const metadata: Metadata = {
 /**
  * Phase 3B-3: the real messaging UI, built entirely on the Phase 3B-2
  * backend (src/lib/messaging/) — this page adds presentation only, no new
- * database access or RLS. Distinct from the existing Enquiries system
- * (still at /account#enquiries, untouched) — see CLAUDE.md.
+ * database access or RLS. Distinct from the existing Enquiries system —
+ * still present (public.enquiries, ContactOwnerDialog), just no longer
+ * exposed as its own destination on /account (polish batch) — see
+ * CLAUDE.md.
  *
  * Protected the same way as every other authenticated route: `getAuthUser()`
  * → redirect to `/login` if signed out. `getUserConversations` is already

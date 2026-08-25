@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useState } from "react";
 
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { subscribeToConversationRead } from "@/lib/messaging/unread-signal";
 import type { Database } from "@/lib/supabase/database.types";
 import { getRealtimeReadyClient } from "@/lib/supabase/realtime-client";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ function formatBadgeCount(count: number): string {
 }
 
 /**
- * The Messages icon's unread badge (Phase 3B-5). Reads the initial total
+ * The Messages icon's unread badge (Phase 3B-5). Reads the initial counts
  * via `use(unreadCountPromise)` — streamed from `SiteHeader`, same
  * non-blocking pattern as `AdminMenuLink`'s `isAdminPromise` in
  * `header-shell.tsx` — then keeps it live for as long as this component
@@ -36,11 +37,21 @@ function formatBadgeCount(count: number): string {
  * `setAuth()` correctly would receive nothing regardless of what's
  * requested here.
  *
- * Deliberately only handles increments, not live decrements: this
- * component remounts on every navigation (`SiteHeader` isn't hoisted to a
- * shared layout yet), so navigating into a conversation — which already
- * marks it read via the existing `markConversationMessagesRead` — produces
- * a fresh, already-correct count on the very next render regardless.
+ * Polish batch bug fix — state is now tracked per conversation
+ * (`byConversationId`, the same shape `getUnreadMessageCounts` already
+ * returns and this component previously discarded down to a single
+ * `total`), with the displayed count derived from it. Previously this only
+ * ever handled realtime *increments*, on the assumption that the whole
+ * component remounted on every navigation and would therefore always
+ * re-fetch a fresh, correct total — true before Phase 3B-8 hoisted
+ * `SiteHeader`/`MobileBottomNav` into the root layout, false afterward:
+ * once persistent, a conversation being read had no way to reach this
+ * already-mounted instance, so the badge only ever grew until a full page
+ * reload remounted it. `subscribeToConversationRead` (see
+ * `src/lib/messaging/unread-signal.ts`) is what `MessageThread` now calls
+ * on mount to close that gap — not a second read/unread mechanism,
+ * `read_at` stays the only source of truth, this just tells an
+ * already-mounted badge that a conversation it's counting was just read.
  *
  * Phase 3B-6: `activeConversationId` (derived from the URL — see
  * `MobileBottomNav` below) suppresses the increment for whichever
@@ -59,7 +70,19 @@ function MessagesUnreadBadge({
   activeConversationId: string | null;
 }) {
   const initial = use(unreadCountPromise);
-  const [count, setCount] = useState(initial.total);
+  const [counts, setCounts] = useState<Record<string, number>>(initial.byConversationId);
+  const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
+
+  useEffect(() => {
+    return subscribeToConversationRead((conversationId) => {
+      setCounts((prev) => {
+        if (!(conversationId in prev)) return prev;
+        const next = { ...prev };
+        delete next[conversationId];
+        return next;
+      });
+    });
+  }, []);
 
   useEffect(() => {
     if (!currentUserId) return;
@@ -85,8 +108,9 @@ function MessagesUnreadBadge({
           },
           (payload: RealtimePostgresInsertPayload<MessageRow>) => {
             if (payload.new.sender_id === currentUserId) return;
-            if (payload.new.conversation_id === activeConversationId) return;
-            setCount((prev) => prev + 1);
+            const conversationId = payload.new.conversation_id;
+            if (conversationId === activeConversationId) return;
+            setCounts((prev) => ({ ...prev, [conversationId]: (prev[conversationId] ?? 0) + 1 }));
           },
         )
         .subscribe((status, err) => {
@@ -106,14 +130,14 @@ function MessagesUnreadBadge({
     };
   }, [currentUserId, activeConversationId]);
 
-  if (count <= 0) return null;
+  if (total <= 0) return null;
 
   return (
     <span
       aria-hidden="true"
       className="absolute -top-1.5 -right-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-semibold text-white"
     >
-      {formatBadgeCount(count)}
+      {formatBadgeCount(total)}
     </span>
   );
 }
@@ -124,9 +148,11 @@ function MessagesUnreadBadge({
  * "My Listings" is its own dedicated route as of Phase 3B-1 (`/my-listings`
  * — see `src/app/my-listings/page.tsx`), split out of `/account` as the
  * foundation for a future dedicated Messages page to sit alongside.
- * "Messages" points at the real `/messages` route (Phase 3B-3) — the
- * separate one-shot Enquiries system is still reachable at
- * `/account#enquiries` via the hamburger menu, unchanged.
+ * "Messages" points at the real `/messages` route (Phase 3B-3). The
+ * separate one-shot Enquiries system (public.enquiries, ContactOwnerDialog)
+ * still exists and is untouched, but its own /account destination and the
+ * hamburger menu's link to it were removed in the polish batch — Property
+ * Details' Message Owner is the intended flow now.
  *
  * The previous "Menu" slot (opening the hamburger Sheet) was dropped from
  * this bar entirely — the header's own hamburger trigger (always visible,

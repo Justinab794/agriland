@@ -21,6 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { deleteMessage, markConversationMessagesRead, sendMessage } from "@/lib/messaging/actions";
 import { formatMessageDateLabel, formatMessageTime } from "@/lib/messaging/format";
 import type { Message } from "@/lib/messaging/types";
+import { signalConversationRead } from "@/lib/messaging/unread-signal";
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/lib/supabase/database.types";
 import { cn } from "@/lib/utils";
@@ -117,6 +118,17 @@ export function MessageThread({
   // animation, this is the initial position, not a follow-up scroll.
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "auto" });
+  }, [conversationId]);
+
+  // The page that renders this component already marks the conversation
+  // read server-side on every load (see ConversationPage's
+  // `markConversationMessagesRead` call) — this signals that same fact to
+  // `MessagesUnreadBadge` (mounted separately, in the root layout), which
+  // has no other way to learn it happened. Not a second read/unread
+  // mechanism: `read_at` is still the only source of truth, this just tells
+  // an already-correct badge to stop counting a conversation that's open.
+  useEffect(() => {
+    signalConversationRead(conversationId);
   }, [conversationId]);
 
   // Realtime: live-deliver the other participant's messages while this
