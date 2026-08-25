@@ -1,7 +1,7 @@
 import { Search } from "lucide-react";
 
+import { SearchInput } from "@/components/listings/search-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -44,11 +44,11 @@ export function HomeSearchBar() {
         className="ml-2 size-4 shrink-0 text-muted-foreground sm:size-5"
         aria-hidden="true"
       />
-      <Input
+      <SearchInput
         name="q"
         placeholder="Search land, location or keyword..."
-        aria-label="Search land, location or keyword"
-        className="h-9 flex-1 border-none bg-transparent text-sm shadow-none focus-visible:ring-0"
+        ariaLabel="Search land, location or keyword"
+        className="h-9 border-none bg-transparent text-sm shadow-none focus-visible:ring-0"
       />
       <Select name="state" defaultValue={ANY_VALUE}>
         <SelectTrigger

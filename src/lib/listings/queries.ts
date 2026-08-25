@@ -263,6 +263,57 @@ export interface ListingRecordWithImages extends ListingRecord {
  * happens, so they're silently ignored rather than (incorrectly) excluding
  * every real listing.
  */
+
+/** Escapes PostgREST's `ilike` wildcards so a literal "%" or "_" in a search term can't widen the match. */
+function escapeIlikeTerm(term: string): string {
+  return term.replace(/[%_]/g, (char) => `\\${char}`);
+}
+
+export interface ListingSuggestionRow {
+  id: string;
+  title: string;
+  cropType: string | null;
+  village: string | null;
+  locality: string | null;
+  district: string;
+  state: string;
+}
+
+/**
+ * A small, bounded query backing the search bar's autocomplete dropdown
+ * (Phase 3H-C) — deliberately not `searchPublishedListings()`: that also
+ * joins images (a second query) and returns full `ListingRecord`s, both
+ * unnecessary for a suggestion row that only ever shows a place/crop/title
+ * and links to a search. One query, capped at `limit`, published listings
+ * only (same public scope every other marketplace read already uses).
+ */
+export async function getListingSuggestions(
+  term: string,
+  limit = 8,
+): Promise<ListingSuggestionRow[]> {
+  const supabase = await createClient();
+  const escaped = escapeIlikeTerm(term);
+  const { data, error } = await supabase
+    .from("listings")
+    .select("id, title, crop_type, village, locality, district, state")
+    .eq("status", "published")
+    .or(
+      `title.ilike.%${escaped}%,crop_type.ilike.%${escaped}%,village.ilike.%${escaped}%,locality.ilike.%${escaped}%`,
+    )
+    .limit(limit);
+  if (error) throw error;
+
+  return data.map((row) => ({
+    id: row.id,
+    title: row.title,
+    cropType: row.crop_type,
+    village: row.village,
+    locality: row.locality,
+    district: row.district,
+    state: row.state,
+  }));
+}
+
 export async function searchPublishedListings(
   filters: ListingFilters = {},
   sort: SortOption = "newest",
@@ -286,9 +337,7 @@ export async function searchPublishedListings(
   if (filters.minPrice !== undefined) query = query.gte("price", filters.minPrice);
   if (filters.maxPrice !== undefined) query = query.lte("price", filters.maxPrice);
   if (filters.query) {
-    // Escape PostgREST's ilike wildcards so a literal "%" or "_" in a search
-    // term can't widen the match.
-    const term = filters.query.replace(/[%_]/g, (char) => `\\${char}`);
+    const term = escapeIlikeTerm(filters.query);
     query = query.or(
       `title.ilike.%${term}%,description.ilike.%${term}%,state.ilike.%${term}%,district.ilike.%${term}%`,
     );
