@@ -22,13 +22,32 @@ type LinkStatus = "checking" | "invalid" | "ready";
 /**
  * Client half of `/auth/reset-password` (Part 2). Supabase's password-recovery
  * email links here with either `?code=...` (a one-time PKCE code) or
- * `?error=...` (expired/invalid/already-used link) — the same two-outcome
- * shape `/auth/confirm` already handles for signup confirmation. Unlike
- * `/auth/confirm`, this flow DOES need a real session: `updateUser({password})`
- * only succeeds against an authenticated session, so exchanging the code is
- * required here, not optional — this is the one place in the app that calls
- * `exchangeCodeForSession`. No reset token or code is ever stored in an
- * application table; Supabase's own recovery flow is the entire mechanism.
+ * `?error=...` (expired/invalid/already-used link, rejected by Supabase's own
+ * hosted verify endpoint before it ever reaches this page) — the same
+ * two-outcome shape `/auth/confirm` already handles for signup confirmation.
+ *
+ * This does NOT call `exchangeCodeForSession(code)` itself. The browser
+ * client (`src/lib/supabase/client.ts`) is constructed with
+ * `detectSessionInUrl` left at its default of `true` (the correct setting —
+ * see its own doc comment), which means `@supabase/ssr`/`@supabase/auth-js`
+ * already parses `?code=...` off the URL and performs that exact exchange
+ * automatically the moment the client initializes — for ANY `createClient()`
+ * call anywhere on this page load, not necessarily this component's own,
+ * since it's a per-page-load singleton. A PKCE code is single-use: a second,
+ * explicit `exchangeCodeForSession(code)` call here would race the automatic
+ * one, and whichever call loses gets an "invalid/expired" error even when
+ * the emailed link was perfectly valid — this was confirmed to be exactly
+ * what caused a real, freshly-emailed recovery link to be reported as
+ * "invalid or expired" in production. `getSession()` is the fix: it
+ * internally awaits the client's one-time initialization (the same
+ * initialization that performs the automatic exchange) before resolving,
+ * so it reliably reflects that exchange's outcome — a session means it
+ * succeeded, `null` means the code was rejected (this is also true when the
+ * exchange fails: `auth-js` deliberately does not fall back to recovering
+ * any older, unrelated stored session in that case, so a stale session
+ * cookie from before can't masquerade as a valid recovery). No reset token
+ * or code is ever stored in an application table; Supabase's own recovery
+ * flow, as its SDK is designed to run, is the entire mechanism.
  */
 export function ResetPasswordForm() {
   const searchParams = useSearchParams();
@@ -37,7 +56,8 @@ export function ResetPasswordForm() {
   // Derivable synchronously from the URL, with no external system to wait
   // on — computed during render rather than via an effect + setState, per
   // React's "you might not need an effect" guidance. Only the actual
-  // network call below (exchanging a present code) needs an effect.
+  // check below (reading the outcome of a present code's automatic
+  // exchange) needs an effect.
   const knownInvalid = Boolean(errorParam) || !code;
 
   const [status, setStatus] = useState<LinkStatus>(knownInvalid ? "invalid" : "checking");
@@ -46,14 +66,16 @@ export function ResetPasswordForm() {
   const [state, formAction] = useActionState(updateUserPassword, initialAuthActionState);
 
   useEffect(() => {
-    if (knownInvalid || !code) return;
+    if (knownInvalid) return;
 
     let cancelled = false;
     const supabase = createClient();
-    supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
       if (cancelled) return;
-      if (error) {
-        console.error("ResetPasswordForm: exchangeCodeForSession failed", error);
+      if (error || !data.session) {
+        if (error) {
+          console.error("ResetPasswordForm: getSession failed", error);
+        }
         setStatus("invalid");
         return;
       }
@@ -63,7 +85,7 @@ export function ResetPasswordForm() {
     return () => {
       cancelled = true;
     };
-  }, [code, knownInvalid]);
+  }, [knownInvalid]);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     const formData = new FormData(event.currentTarget);
