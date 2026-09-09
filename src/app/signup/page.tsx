@@ -17,11 +17,24 @@ export const metadata: Metadata = {
   title: "Sign up",
 };
 
-export default async function SignupPage() {
+function firstValue(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default async function SignupPage({
+  searchParams,
+}: PageProps<"/signup">) {
   const user = await getAuthUser();
   if (user) {
     redirect("/account");
   }
+
+  const params = await searchParams;
+  const redirectToParam = firstValue(params.redirectTo);
+  const redirectTo =
+    redirectToParam?.startsWith("/") && !redirectToParam.startsWith("//")
+      ? redirectToParam
+      : undefined;
 
   return (
     <>
@@ -31,15 +44,17 @@ export default async function SignupPage() {
             <CardHeader>
               <CardTitle className="text-xl">Create your AgriLand account</CardTitle>
               <CardDescription>
-                List agricultural land, or save listings while you search.
+                List your land, or save properties while you search.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <AuthTabs mode="signup" />
+              <AuthTabs mode="signup" redirectTo={redirectTo} />
               <p className="mt-6 text-center text-sm text-muted-foreground">
                 Already have an account?{" "}
                 <Link
-                  href="/login"
+                  href={
+                    redirectTo ? `/login?redirectTo=${encodeURIComponent(redirectTo)}` : "/login"
+                  }
                   className="font-medium text-primary underline-offset-4 hover:underline"
                 >
                   Log in

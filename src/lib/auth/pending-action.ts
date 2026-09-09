@@ -1,4 +1,12 @@
-export type PendingActionType = "bookmark" | "reveal-phone" | "contact-owner";
+// "message-owner" added in the auth production-readiness batch (audit
+// §8A: Message Owner previously wasn't wired into this resume mechanism
+// at all, so a signed-out visitor had to click it a second time after
+// logging in). `listingSlug` carries the listing id for this type too —
+// the field is already an opaque per-type identifier in practice (for
+// "bookmark" it's a real listing's `id`, not necessarily a slug — see
+// `ListingCardView.bookmarkKey`), not something worth renaming just for
+// this addition.
+export type PendingActionType = "bookmark" | "reveal-phone" | "contact-owner" | "message-owner";
 
 export interface PendingAction {
   type: PendingActionType;
@@ -13,7 +21,12 @@ function encodePendingAction(action: PendingAction): string {
 
 function decodePendingAction(raw: string): PendingAction | null {
   const [type, listingSlug] = raw.split(":");
-  if (type !== "bookmark" && type !== "reveal-phone" && type !== "contact-owner") {
+  if (
+    type !== "bookmark" &&
+    type !== "reveal-phone" &&
+    type !== "contact-owner" &&
+    type !== "message-owner"
+  ) {
     return null;
   }
   return listingSlug ? { type, listingSlug } : { type };

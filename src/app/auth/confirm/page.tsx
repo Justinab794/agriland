@@ -34,13 +34,26 @@ function firstValue(value: string | string[] | undefined): string | undefined {
  * appends `?error=...&error_code=...&error_description=...` instead. Since
  * this page only reads query params and never mutates state, reloading or
  * navigating here directly is always safe and can't loop.
+ *
+ * Part 9 (production-readiness batch): failure is now checked FIRST and
+ * takes priority over the mere presence of `code` — the previous version
+ * derived success purely from `Boolean(params.code)`, so an unrelated
+ * `?code=` on this URL would have shown a false "confirmed" message. This
+ * still isn't a cryptographic re-verification (this page has no way to
+ * independently confirm Supabase's own hosted endpoint actually validated
+ * the link — see the final report's disclosed limitation on this point);
+ * it only stops trusting an arbitrary query parameter as its sole success
+ * signal, and gives expired links their own, more specific copy.
  */
 export default async function ConfirmEmailPage({
   searchParams,
 }: PageProps<"/auth/confirm">) {
   const params = await searchParams;
-  const confirmed = Boolean(firstValue(params.code));
+  const errorCode = firstValue(params.error_code);
   const errorDescription = firstValue(params.error_description);
+  const hasError = Boolean(firstValue(params.error));
+  const confirmed = !hasError && Boolean(firstValue(params.code));
+  const isExpired = errorCode?.toLowerCase().includes("expired") ?? false;
 
   return (
     <>
@@ -76,11 +89,13 @@ export default async function ConfirmEmailPage({
                     <XCircle className="size-5" aria-hidden="true" />
                   </span>
                   <CardTitle className="text-xl">
-                    Confirmation link invalid
+                    {isExpired ? "Confirmation link expired" : "Confirmation link invalid"}
                   </CardTitle>
                   <CardDescription>
                     {errorDescription ??
-                      "This confirmation link is invalid or has expired."}
+                      (isExpired
+                        ? "This confirmation link has expired. Request a new one below."
+                        : "This confirmation link is invalid or has already been used.")}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-2">

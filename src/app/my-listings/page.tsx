@@ -32,7 +32,7 @@ export const metadata: Metadata = {
 export default async function MyListingsPage() {
   const user = await getAuthUser();
   if (!user) {
-    redirect("/login");
+    redirect("/login?redirectTo=%2Fmy-listings");
   }
 
   const myListings = await getListingsByOwner(user.id);

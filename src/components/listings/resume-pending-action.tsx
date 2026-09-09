@@ -9,13 +9,24 @@ import {
   RESUME_PARAM_NAME,
 } from "@/lib/auth/pending-action";
 import { useBookmarks } from "@/lib/listings/bookmarks-store";
+import { getOrCreateConversationForListing } from "@/lib/messaging/actions";
 
 /**
  * Mount on any page that can be the target of a gated action (bookmark,
- * reveal phone, contact owner). After the auth modal redirects back here
- * with `?resume=...` (see `useRequireAuth` / `appendResumeParam`), this
- * completes that action once and strips the query param so a refresh or
- * back-navigation can't repeat it.
+ * reveal phone, contact owner, message owner). After the auth modal
+ * redirects back here with `?resume=...` (see `useRequireAuth` /
+ * `appendResumeParam`), this completes that action once and strips the
+ * query param so a refresh or back-navigation can't repeat it.
+ *
+ * "message-owner" (auth production-readiness batch) is handled entirely
+ * self-contained, unlike reveal-phone/contact-owner: it needs no
+ * page-supplied callback because there's no page-specific UI to open —
+ * `getOrCreateConversationForListing` + `router.push` to the resulting
+ * conversation is the exact same, complete action `MessageOwnerButton`
+ * itself performs, just triggered here instead. Because it navigates
+ * away rather than staying on this page, it returns early — skipping the
+ * param-stripping `router.replace` below, which would otherwise race
+ * against (and be redundant with) leaving the page entirely.
  */
 export function ResumePendingAction({
   onRevealPhone,
@@ -38,6 +49,22 @@ export function ResumePendingAction({
     const pending = readPendingActionFromSearchParams(searchParams);
     if (!pending) return;
     handledQueryRef.current = query;
+
+    if (pending.type === "message-owner" && pending.listingSlug) {
+      const listingId = pending.listingSlug;
+      getOrCreateConversationForListing(listingId)
+        .then((result) => {
+          if (result.ok) {
+            router.push(`/messages/${result.conversation.id}?listingId=${listingId}`);
+          } else {
+            showToast(result.message);
+          }
+        })
+        .catch((error: unknown) => {
+          showToast(error instanceof Error ? error.message : "Something went wrong.");
+        });
+      return;
+    }
 
     if (pending.type === "bookmark" && pending.listingSlug) {
       if (!isBookmarked(pending.listingSlug)) {

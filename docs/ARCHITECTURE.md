@@ -110,7 +110,8 @@ with the real authorization check close to the data.
 
 - Supabase Auth, two methods: email + password, and Indian phone number +
   SMS OTP. No third-party OAuth in V1.
-- Mutations (`signUpWithEmail`, `signInWithEmail`, `sendPhoneOtp`,
+- Mutations (`signUpWithEmail`, `signInWithEmail`, `resendConfirmationEmail`,
+  `requestPasswordReset`, `updateUserPassword`, `sendPhoneOtp`,
   `verifyPhoneOtp`, `signOutAction`) are Server Actions in
   `src/lib/auth/actions.ts`, invoked from `<form action={...}>` and driven
   with React's `useActionState`. They run server-side so cookies can be
@@ -120,26 +121,76 @@ with the real authorization check close to the data.
   after signup: if the Supabase project requires email confirmation,
   `data.session` comes back `null` and the action returns a
   "check your email" message instead of redirecting.
+- `signUpWithEmail` detects an already-registered email via Supabase's own
+  documented anti-enumeration signal — `data.user.identities.length === 0`
+  when email confirmation is on, or an explicit "User already registered"
+  error when it's off — and returns a distinct `existing-account` state
+  rather than the generic error or a false "check your email" message.
+  There is no custom database lookup for this and no client-exposed
+  existence-check endpoint; both signals come from `signUp()`'s own
+  response.
 - `signUpWithEmail` sets `emailRedirectTo` to `{siteUrl}/auth/confirm`, so
   clicking the confirmation email lands on `src/app/auth/confirm/page.tsx`
   instead of the bare site root. That page reads `?code=` (success, set by
-  Supabase's own hosted verify endpoint) vs. `?error_description=`
-  (invalid/expired link) from `searchParams` and shows a matching state —
-  it never calls `exchangeCodeForSession`, so confirming never logs the user
-  in; they still go through `/login` afterward. Because Supabase validates
-  `emailRedirectTo` against the project's **Redirect URLs** allow-list, this
-  only works once `{siteUrl}/auth/confirm` (or a wildcard covering it, e.g.
-  `{siteUrl}/**`) is added there — Authentication → URL Configuration —
-  otherwise Supabase silently falls back to the Site URL.
+  Supabase's own hosted verify endpoint) vs. `?error=`/`?error_description=`
+  (invalid/expired link, checked first) from `searchParams` and shows a
+  matching state — it never calls `exchangeCodeForSession`, so confirming
+  never logs the user in; they still go through `/login` afterward. This
+  page still can't cryptographically re-verify that Supabase's hosted
+  endpoint actually validated the link; it only stops trusting the bare
+  presence of `?code=` as its sole success signal. `resendConfirmationEmail`
+  (via `supabase.auth.resend({type:"signup"})`) reuses the same
+  `emailRedirectTo`, surfaced from `EmailAuthForm`'s confirmation-required
+  view for both a fresh signup and a login attempt against an unconfirmed
+  account.
+- Forgot/reset password uses Supabase's own `resetPasswordForEmail()` +
+  `updateUser({password})` — no custom reset-token mechanism, nothing
+  stored in an application table. `requestPasswordReset` always returns the
+  same message regardless of whether the email has an account (the
+  enumeration-safety property Supabase's own signup flow already has).
+  `resetPasswordForEmail`'s `redirectTo` points at
+  `{siteUrl}/auth/reset-password`
+  (`src/app/auth/reset-password/page.tsx`), which — unlike `/auth/confirm`
+  — DOES call `exchangeCodeForSession` client-side (in
+  `ResetPasswordForm`), since `updateUser({password})` needs a real,
+  authenticated session to succeed. `updateUserPassword` signs that
+  temporary session out again after a successful update, so the user goes
+  through an explicit `/login` afterward, same convention as email
+  confirmation. Because Supabase validates every `emailRedirectTo`/
+  `redirectTo` against the project's **Redirect URLs** allow-list, this only
+  works once `{siteUrl}/auth/reset-password` (or a wildcard covering it,
+  e.g. `{siteUrl}/**`) is added there too — Authentication → URL
+  Configuration — otherwise Supabase silently falls back to the Site URL.
+- Every Supabase Auth error surfaced to the browser (email, phone, OTP,
+  password reset/update) is routed through
+  `toFriendlyAuthErrorMessage()` (`src/lib/auth/error-messages.ts`), which
+  maps known Supabase message substrings to safe, user-facing copy and
+  falls back to a generic, context-aware message for anything
+  unrecognized. The real Supabase error is still logged server-side
+  (`console.error`) — only what reaches the client is sanitized.
 - Phone OTP requires the Phone provider (and an SMS provider under it, e.g.
   Twilio) enabled in the Supabase dashboard — this is dashboard
   configuration, not something this codebase can turn on. If it isn't
-  configured, `sendPhoneOtp` surfaces Supabase's real error message rather
-  than claiming an OTP was sent.
+  configured, `sendPhoneOtp` surfaces a friendly fallback message (see
+  above) rather than claiming an OTP was sent.
+- `src/lib/auth/pending-action.ts` + `src/components/listings/resume-pending-action.tsx`
+  resume a gated action automatically after login (`bookmark`,
+  `reveal-phone`, `contact-owner`, `message-owner`) using a same-origin
+  `?resume=` query param; every nav-triggered `requireAuth()` call that
+  navigates to a different protected route (My Listings, Messages, Saved,
+  Account, List Your Land) also passes an explicit `redirectTo`, and every
+  protected page's own signed-out `redirect("/login")` carries a
+  `?redirectTo=` back to itself, so a direct visit or bookmark to a
+  protected route returns there after a successful login — validated by
+  the same `resolveRedirectTarget()` open-redirect guard in `actions.ts`
+  (same-origin path only, no `//` protocol-relative values).
 - `src/components/auth/` holds the UI: `AuthTabs` (Email/Mobile switcher),
-  `EmailAuthForm`, `PhoneAuthForm` (two-step: request OTP, then verify, with
-  a resend cooldown), `SubmitButton` (shared pending/spinner state via
-  `useFormStatus`), and `SignOutButton`.
+  `EmailAuthForm` (login/signup/forgot-password views, existing-account and
+  confirmation-required notices), `PasswordInput` (show/hide toggle),
+  `PasswordStrengthMeter` (advisory only — never blocks a valid password),
+  `PhoneAuthForm` (two-step: request OTP, then verify, with a resend
+  cooldown), `ResetPasswordForm`, `SubmitButton` (shared pending/spinner
+  state via `useFormStatus`), and `SignOutButton`.
 
 ## Conventions
 

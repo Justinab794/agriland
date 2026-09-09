@@ -15,27 +15,37 @@ export function AuthModal({
   mode,
   onModeChange,
   redirectTo,
+  emailHint,
+  onSwitchToLogin,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: "login" | "signup";
   onModeChange: (mode: "login" | "signup") => void;
   redirectTo: string;
+  emailHint?: string;
+  onSwitchToLogin?: (email: string) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {mode === "signup" ? "Create an AgriLand account" : "Sign in to AgriLand"}
+            {mode === "signup" ? "Create your AgriLand account" : "Welcome back to AgriLand"}
           </DialogTitle>
           <DialogDescription>
-            Sign in or create an account to save properties and contact
-            landowners.
+            {mode === "signup"
+              ? "List your land, or save properties while you search."
+              : "Sign in to save properties and connect with landowners."}
           </DialogDescription>
         </DialogHeader>
 
-        <AuthTabs mode={mode} redirectTo={redirectTo} />
+        <AuthTabs
+          mode={mode}
+          redirectTo={redirectTo}
+          initialEmail={emailHint}
+          onSwitchToLogin={onSwitchToLogin}
+        />
 
         <p className="text-center text-sm text-muted-foreground">
           {mode === "signup" ? (

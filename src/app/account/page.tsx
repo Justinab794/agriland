@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 export default async function AccountPage() {
   const user = await getAuthUser();
   if (!user) {
-    redirect("/login");
+    redirect("/login?redirectTo=%2Faccount");
   }
 
   const identifier = user.email ?? user.phone ?? "Unknown";

@@ -233,15 +233,15 @@ export function MobileBottomNav({
   }
 
   function handleMyListings() {
-    requireAuth(isAuthenticated, () => router.push("/my-listings"));
+    requireAuth(isAuthenticated, () => router.push("/my-listings"), undefined, "/my-listings");
   }
 
   function handleMessages() {
-    requireAuth(isAuthenticated, () => router.push("/messages"));
+    requireAuth(isAuthenticated, () => router.push("/messages"), undefined, "/messages");
   }
 
   function handleProfile() {
-    requireAuth(isAuthenticated, () => router.push("/account"));
+    requireAuth(isAuthenticated, () => router.push("/account"), undefined, "/account");
   }
 
   return (

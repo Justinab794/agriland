@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 export default async function MessagesPage() {
   const user = await getAuthUser();
   if (!user) {
-    redirect("/login");
+    redirect("/login?redirectTo=%2Fmessages");
   }
 
   // Fired concurrently — getUnreadMessageCounts only needs user.id, not the

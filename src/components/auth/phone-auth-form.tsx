@@ -1,5 +1,6 @@
 "use client";
 
+import { Phone, ShieldCheck } from "lucide-react";
 import { useActionState, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -94,6 +95,7 @@ export function PhoneAuthForm({
         )}
 
         <SubmitButton className="w-full" pendingText="Sending code…">
+          <Phone className="size-4" aria-hidden="true" />
           Send OTP
         </SubmitButton>
       </form>
@@ -107,7 +109,7 @@ export function PhoneAuthForm({
         {redirectTo && <input type="hidden" name="redirectTo" value={redirectTo} />}
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="token">
-            Enter the 6-digit code sent to +91 {phone}
+            Enter the code we sent to +91 {phone.slice(0, 5)} {phone.slice(5)}
           </Label>
           <InputOTP
             id="token"
@@ -135,6 +137,7 @@ export function PhoneAuthForm({
         )}
 
         <SubmitButton className="w-full" pendingText="Verifying…">
+          <ShieldCheck className="size-4" aria-hidden="true" />
           Verify code
         </SubmitButton>
       </form>

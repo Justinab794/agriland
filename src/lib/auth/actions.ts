@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 
+import { toFriendlyAuthErrorMessage } from "@/lib/auth/error-messages";
 import { type AuthActionState } from "@/lib/auth/state";
 import { getRequestOrigin } from "@/lib/auth/site-url";
 import { createClient } from "@/lib/supabase/server";
@@ -26,8 +27,15 @@ function readString(formData: FormData, key: string): string {
  * Where to send the user after successful auth. Defaults to `/account`
  * (unchanged behavior for the standalone /login and /signup pages, which
  * don't set this field). Callers that need the user back where they were
- * (e.g. the auth modal, resuming a gated action) pass a same-origin
- * relative path via a hidden `redirectTo` field.
+ * (e.g. the auth modal, resuming a gated action, or a protected page's
+ * own `?redirectTo=` when it bounced a signed-out visitor to /login) pass
+ * a same-origin relative path via a hidden `redirectTo` field.
+ *
+ * The only validation that matters is right here: the path must start
+ * with `/` and must not start with `//` (a protocol-relative URL, which
+ * browsers treat as an absolute link to another host) — this is the
+ * actual open-redirect guard, independent of whatever a calling page
+ * chooses to echo into the hidden field.
  */
 function resolveRedirectTarget(formData: FormData): string {
   const value = formData.get("redirectTo");
@@ -64,16 +72,49 @@ export async function signUpWithEmail(
   });
 
   if (error) {
-    return errorState(error.message);
+    console.error("signUpWithEmail: signUp failed", error);
+    // One of the two documented existing-account signals (see
+    // data.user.identities below for the other) — some Supabase project
+    // configurations (email confirmation OFF) return this as a genuine
+    // error rather than a silent no-op. Routed to the same
+    // "existing-account" state either way, so the UI never has to know
+    // which configuration produced it.
+    if (error.message.toLowerCase().includes("user already registered")) {
+      return {
+        status: "existing-account",
+        message: "An account with this email already exists.",
+        email,
+      };
+    }
+    return errorState(toFriendlyAuthErrorMessage(error, "email-signup"));
+  }
+
+  // The other documented existing-account signal: when email confirmation
+  // is required, Supabase deliberately does NOT return an error for a
+  // signup against an already-registered, already-confirmed email (this
+  // is Supabase's own anti-enumeration behavior — a real signup and a
+  // "this email is taken" response must look identical from the outside).
+  // Instead it returns a user object with an empty `identities` array and
+  // no session. Checking `!data.session` alone (the previous
+  // implementation) can't tell this apart from a genuine new signup
+  // awaiting confirmation — both have `data.session === null` — so this
+  // check must run first. No account was created and no email was sent
+  // in this case; showing "check your email" here would be a lie.
+  if (data.user && data.user.identities && data.user.identities.length === 0) {
+    return {
+      status: "existing-account",
+      message: "An account with this email already exists.",
+      email,
+    };
   }
 
   // If email confirmation is required by the Supabase project, signUp
   // succeeds but returns no session — don't pretend the user is logged in.
   if (!data.session) {
     return {
-      status: "success",
-      message:
-        "Account created. Check your email to confirm your address before signing in.",
+      status: "confirmation-required",
+      message: "We sent a confirmation link to your email address.",
+      email,
     };
   }
 
@@ -98,10 +139,122 @@ export async function signInWithEmail(
   });
 
   if (error) {
-    return errorState(error.message);
+    console.error("signInWithEmail: signInWithPassword failed", error);
+    // Distinguished from a generic error (rather than just mapped to a
+    // friendlier string) because this one has a real recovery action —
+    // resending the confirmation email — that the generic error state
+    // has no way to offer.
+    if (error.message.toLowerCase().includes("email not confirmed")) {
+      return {
+        status: "confirmation-required",
+        message: "Please confirm your email before logging in.",
+        email,
+      };
+    }
+    return errorState(toFriendlyAuthErrorMessage(error, "email-login"));
   }
 
   redirect(resolveRedirectTarget(formData));
+}
+
+/**
+ * Resends the "Confirm signup" email for an account that hasn't confirmed
+ * yet. Uses Supabase's own supported `resend()` call — no custom token
+ * generation, no application-table bookkeeping. Reuses the same
+ * `emailRedirectTo` destination as the original signup so a resent link
+ * behaves identically to the first one.
+ */
+export async function resendConfirmationEmail(
+  _prevState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = readString(formData, "email");
+  if (!isLikelyValidEmail(email)) {
+    return errorState("Enter a valid email address.");
+  }
+
+  const origin = await getRequestOrigin();
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resend({
+    type: "signup",
+    email,
+    options: { emailRedirectTo: `${origin}/auth/confirm` },
+  });
+
+  if (error) {
+    console.error("resendConfirmationEmail: resend failed", error);
+    return errorState(toFriendlyAuthErrorMessage(error, "email-signup"));
+  }
+
+  return { status: "success", message: "Confirmation email sent. Check your inbox." };
+}
+
+/**
+ * Requests a password-reset email via Supabase's own
+ * `resetPasswordForEmail()` — no custom reset-token mechanism, nothing
+ * stored in an application table. The response message is IDENTICAL
+ * whether or not this email actually has an account, and regardless of
+ * any downstream Supabase-side failure (logged server-side, never shown):
+ * letting success/error diverge based on account existence is exactly the
+ * enumeration leak Supabase's own design avoids elsewhere, and this
+ * action must not reintroduce it.
+ */
+export async function requestPasswordReset(
+  _prevState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const email = readString(formData, "email");
+  if (!isLikelyValidEmail(email)) {
+    return errorState("Enter a valid email address.");
+  }
+
+  const origin = await getRequestOrigin();
+  const supabase = await createClient();
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${origin}/auth/reset-password`,
+  });
+
+  if (error) {
+    console.error("requestPasswordReset: resetPasswordForEmail failed", error);
+  }
+
+  return {
+    status: "success",
+    message:
+      "If an AgriLand account exists for this email, we'll send instructions to reset your password.",
+  };
+}
+
+/**
+ * Sets a new password for the current session. Only ever meaningful
+ * immediately after `/auth/reset-password` has exchanged a valid recovery
+ * code for a temporary session (see `ResetPasswordForm`) — without one,
+ * `updateUser` itself fails and that failure is what's reported here,
+ * rather than this action trying to independently re-verify the recovery
+ * link. Signs the temporary session out afterward so the user returns to
+ * an explicit, normal login with their new password, matching this app's
+ * existing "confirming an email doesn't log you in either" convention
+ * (see `/auth/confirm`'s own doc comment).
+ */
+export async function updateUserPassword(
+  _prevState: AuthActionState,
+  formData: FormData,
+): Promise<AuthActionState> {
+  const password = String(formData.get("password") ?? "");
+  if (!isValidPassword(password)) {
+    return errorState(`Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
+  }
+
+  const supabase = await createClient();
+  const { error } = await supabase.auth.updateUser({ password });
+
+  if (error) {
+    console.error("updateUserPassword: updateUser failed", error);
+    return errorState(toFriendlyAuthErrorMessage(error, "password-update"));
+  }
+
+  await supabase.auth.signOut();
+  return { status: "success", message: "Your password has been updated. You can now log in." };
 }
 
 export async function sendPhoneOtp(
@@ -122,9 +275,10 @@ export async function sendPhoneOtp(
   });
 
   if (error) {
-    // Surfaces the real Supabase error (e.g. "Unsupported phone provider")
-    // rather than claiming an OTP was sent when it wasn't.
-    return errorState(error.message);
+    console.error("sendPhoneOtp: signInWithOtp failed", error);
+    return errorState(
+      toFriendlyAuthErrorMessage(error, mode === "signup" ? "phone-signup" : "phone-login"),
+    );
   }
 
   return {
@@ -155,7 +309,8 @@ export async function verifyPhoneOtp(
   });
 
   if (error) {
-    return errorState(error.message);
+    console.error("verifyPhoneOtp: verifyOtp failed", error);
+    return errorState(toFriendlyAuthErrorMessage(error, "otp-verify"));
   }
 
   redirect(resolveRedirectTarget(formData));

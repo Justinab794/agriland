@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 export default async function ListYourLandPage() {
   const user = await getAuthUser();
   if (!user) {
-    redirect("/login");
+    redirect("/login?redirectTo=%2Flist-your-land");
   }
 
   return (

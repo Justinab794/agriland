@@ -43,10 +43,17 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [redirectTo, setRedirectTo] = useState(pathname);
+  // Carries a typed email across tab switches inside the modal — set when
+  // the signup tab's "account already exists" notice offers to switch to
+  // login (Part 1), so the visitor doesn't have to retype it. Cleared on
+  // every fresh `openAuthModal()` call so a stale email never leaks into an
+  // unrelated later modal open.
+  const [emailHint, setEmailHint] = useState("");
 
   const openAuthModal = useCallback(
     (options: OpenAuthModalOptions = {}) => {
       setMode(options.mode ?? "login");
+      setEmailHint("");
       setRedirectTo(
         options.redirectTo ??
           (options.pendingAction
@@ -58,6 +65,11 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     [pathname],
   );
 
+  const handleSwitchToLogin = useCallback((email: string) => {
+    setEmailHint(email);
+    setMode("login");
+  }, []);
+
   return (
     <AuthModalContext.Provider value={{ openAuthModal }}>
       {children}
@@ -67,6 +79,8 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
         mode={mode}
         onModeChange={setMode}
         redirectTo={redirectTo}
+        emailHint={emailHint}
+        onSwitchToLogin={handleSwitchToLogin}
       />
     </AuthModalContext.Provider>
   );

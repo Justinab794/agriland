@@ -286,7 +286,9 @@ export function HeaderShell({
               <button
                 type="button"
                 onClick={() =>
-                  closeMenuThen(() => requireAuth(isAuthenticated, () => router.push("/saved")))
+                  closeMenuThen(() =>
+                    requireAuth(isAuthenticated, () => router.push("/saved"), undefined, "/saved"),
+                  )
                 }
                 aria-current={isActivePath("/saved") ? "page" : undefined}
                 className={cn(
@@ -305,7 +307,12 @@ export function HeaderShell({
                 type="button"
                 onClick={() =>
                   closeMenuThen(() =>
-                    requireAuth(isAuthenticated, () => router.push("/my-listings")),
+                    requireAuth(
+                      isAuthenticated,
+                      () => router.push("/my-listings"),
+                      undefined,
+                      "/my-listings",
+                    ),
                   )
                 }
                 aria-current={isActivePath("/my-listings") ? "page" : undefined}
@@ -321,7 +328,14 @@ export function HeaderShell({
               <button
                 type="button"
                 onClick={() =>
-                  closeMenuThen(() => requireAuth(isAuthenticated, () => router.push("/messages")))
+                  closeMenuThen(() =>
+                    requireAuth(
+                      isAuthenticated,
+                      () => router.push("/messages"),
+                      undefined,
+                      "/messages",
+                    ),
+                  )
                 }
                 aria-current={isActivePath("/messages") ? "page" : undefined}
                 className={cn(
