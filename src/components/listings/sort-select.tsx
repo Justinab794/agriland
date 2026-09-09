@@ -14,7 +14,7 @@ import type { SortOption } from "@/lib/listings/types";
 const SORT_OPTIONS: SortOption[] = ["relevance", "newest", "price-asc", "price-desc"];
 
 const SORT_LABEL: Record<SortOption, string> = {
-  relevance: "Relevance",
+  relevance: "Most Relevant",
   newest: "Newest",
   "price-asc": "Price: Low to High",
   "price-desc": "Price: High to Low",
