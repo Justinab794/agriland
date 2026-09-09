@@ -2,10 +2,12 @@ import { Container } from "@/components/layout/container";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
- * Route-level loading UI for `/listings` (Phase 3B-10, restructured in the
- * visual redesign batch to match the current page: a hero/search card,
- * a compact controls row — no desktop sidebar skeleton anymore, since the
- * real page no longer renders `FilterSidebar` — and a 2-column card grid.
+ * Route-level loading UI for `/listings` (Phase 3B-10; restructured in the
+ * visual redesign batch to match the page's hero/search card + compact
+ * controls row + card grid; card skeleton updated again in the visual
+ * refinement batch to match `ListingCardMarketplace`'s dense horizontal
+ * row shape — small square thumbnail + stacked text lines — at every
+ * breakpoint, single column on mobile widening to two columns at `lg`.
  * Pure presentational placeholder — no data access.
  *
  * Safe to add: `page.tsx` never calls `redirect()` — `getAuthUser()` there
@@ -34,14 +36,18 @@ export default function Loading() {
           <Skeleton className="h-8 w-24 rounded-lg" />
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <div className="grid grid-cols-1 gap-2 sm:gap-2.5 lg:grid-cols-2 lg:gap-3">
           {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className="flex flex-col gap-2 lg:flex-row lg:gap-3">
-              <Skeleton className="aspect-[4/3] w-full rounded-lg lg:w-56 lg:shrink-0" />
-              <div className="flex flex-1 flex-col gap-1.5 lg:justify-center">
+            <div
+              key={index}
+              className="flex gap-2.5 rounded-lg border border-border/70 p-2 sm:gap-3 sm:p-2.5"
+            >
+              <Skeleton className="size-20 shrink-0 rounded-md sm:size-24" />
+              <div className="flex flex-1 flex-col justify-between gap-1.5 py-0.5">
                 <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-4 w-2/3" />
+                <Skeleton className="h-3.5 w-2/3" />
                 <Skeleton className="h-3 w-1/2" />
+                <Skeleton className="h-3 w-2/5" />
               </div>
             </div>
           ))}

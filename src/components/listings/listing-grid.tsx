@@ -9,10 +9,14 @@ export function ListingGrid({
   isAuthenticated,
   emptyMessage = "No listings match your search yet. Try widening your filters.",
   /** "marketplace" opts into the denser `/listings`-only card (see
-   *  `ListingCardMarketplace`) and its 2-column desktop grid. Defaults to
-   *  the existing `ListingCard`/3-column grid so every other caller (e.g.
-   *  Saved Listings) is unaffected — its empty state is also left exactly
-   *  as it was before this batch, for the same reason. */
+   *  `ListingCardMarketplace`) and its single-column-mobile/2-column-desktop
+   *  grid — a single-column *list* of horizontal row-cards on mobile
+   *  (visual refinement batch: matches the dense marketplace-feed
+   *  reference much more closely than a 2-up grid of vertical cards
+   *  would), two of those same row-cards side by side from `lg` up.
+   *  Defaults to the existing `ListingCard`/3-column grid so every other
+   *  caller (e.g. Saved Listings) is unaffected — its empty state is also
+   *  left exactly as it was before this batch, for the same reason. */
   variant = "default",
 }: {
   listings: ListingCardView[];
@@ -45,7 +49,7 @@ export function ListingGrid({
   // not usage order.
   const gridClassName =
     variant === "marketplace"
-      ? "grid grid-cols-2 gap-3 sm:gap-4 lg:gap-4"
+      ? "grid grid-cols-1 gap-2 sm:gap-2.5 lg:grid-cols-2 lg:gap-3"
       : "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6";
 
   return (
