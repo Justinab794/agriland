@@ -47,13 +47,21 @@ const DESKTOP_NAV_LINK_CLASS =
 
 const MOBILE_MENU_ID = "mobile-nav-menu";
 
+// Density refinement batch: rows tightened from px-3/py-3/text-base to
+// px-2.5/py-2/text-sm — on a real phone, the previous size pushed the Help
+// section below the fold, forcing a scroll just to find About Us/Careers.
+// py-2 still keeps a ~36px row (icon 16px + text-sm's own line-height,
+// plus 8px top/bottom padding) — smaller than the 44px ideal, but a
+// deliberate, requested trade-off for a dense secondary menu, not
+// "dangerously small": still comfortably tappable, just no longer padded
+// like a primary marketing CTA.
 const MOBILE_NAV_LINK_CLASS =
-  "rounded-lg px-3 py-3 text-base font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
+  "rounded-lg px-2.5 py-2 text-sm font-medium text-foreground outline-none transition-colors hover:bg-muted active:bg-muted/80 focus-visible:ring-3 focus-visible:ring-ring/50";
 
-/** Section heading for the redesigned hamburger menu — Marketplace / Your Activity / Sell / Help, replacing the previous flat link list. */
+/** Section heading for the hamburger menu — Marketplace / Your Activity / Sell / Help. Density refinement batch: pt-4/pb-1/11px tightened to pt-2.5/pb-1/10px — still visually distinct (uppercase, tracked, muted) from the rows around it, just no longer spending 33px per heading. */
 function MobileNavSectionLabel({ children }: { children: ReactNode }) {
   return (
-    <p className="px-3 pt-4 pb-1 text-[11px] font-semibold tracking-wide text-muted-foreground/70 uppercase first:pt-1">
+    <p className="px-2.5 pt-2.5 pb-1 text-[10px] font-semibold tracking-wide text-muted-foreground/70 uppercase first:pt-0.5">
       {children}
     </p>
   );
@@ -234,7 +242,7 @@ export function HeaderShell({
             side="right"
             className="flex w-full max-w-xs flex-col gap-0 p-0"
           >
-            <SheetHeader className="border-b border-border/80 p-4">
+            <SheetHeader className="border-b border-border/80 p-3">
               <SheetTitle className="flex items-center">
                 <AgriLandLogo markClassName="size-8" wordmarkClassName="text-lg" />
               </SheetTitle>
@@ -247,7 +255,7 @@ export function HeaderShell({
                 The old free-standing "Saved/My Listings moved here from the
                 bottom nav..." note still applies: those stay reachable here
                 without spending one of the bottom nav's five slots. */}
-            <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">
+            <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-2">
               <MobileNavSectionLabel>Marketplace</MobileNavSectionLabel>
               <Link
                 href="/"
@@ -291,7 +299,7 @@ export function HeaderShell({
                 Saved Properties
               </button>
 
-              <Separator className="my-2" />
+              <Separator className="my-1" />
               <MobileNavSectionLabel>Your Activity</MobileNavSectionLabel>
               <button
                 type="button"
@@ -326,7 +334,7 @@ export function HeaderShell({
                 Messages
               </button>
 
-              <Separator className="my-2" />
+              <Separator className="my-1" />
               <MobileNavSectionLabel>Sell</MobileNavSectionLabel>
               <button
                 type="button"
@@ -349,7 +357,7 @@ export function HeaderShell({
                 List Your Land
               </button>
 
-              <Separator className="my-2" />
+              <Separator className="my-1" />
               <MobileNavSectionLabel>Help</MobileNavSectionLabel>
               <Link
                 href="/about"
@@ -388,7 +396,7 @@ export function HeaderShell({
 
             <Separator />
 
-            <div className="flex flex-col gap-2 p-3">
+            <div className="flex flex-col gap-1.5 p-2.5">
               {isAuthenticated ? (
                 <>
                   <Link
