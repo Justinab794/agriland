@@ -28,16 +28,24 @@ import type { ListingCardView } from "@/lib/listings/card-view";
  * width, so a single-column mobile list stays exactly as compact as a
  * desktop grid cell.
  *
- * Price stays small (`text-sm`/`base`) and bold — present, not dominant —
- * with the title directly beneath it, then one compact metadata line
+ * Price/typography polish batch: price now renders the full, unabbreviated
+ * amount (`priceFullLabel` — see `card-view.ts`/`format.ts`'s
+ * `formatInrFull`, e.g. "₹8,50,000" instead of "₹8.5 Lakh") at a smaller,
+ * medium (not bold) weight, and the title is now the visually heavier
+ * element of the two (`font-semibold`, a size step up from price) — price
+ * is present marketplace information, not the card's headline. Same batch
+ * added the card's subtle `shadow-sm` elevation, so each row reads as an
+ * individual raised item against `ListingGrid`'s tinted marketplace-only
+ * background rather than blending into plain white space.
+ *
+ * The title sits directly beneath price, then one compact metadata line
  * (deal type · acreage · land type) and a final location/date line, each
  * line real, existing listing data. No description snippet, no "View
  * Details" button: the thumbnail and title are the click targets, same as
- * before. The favorite heart moves off the image entirely (the reference
- * has no image overlays at all) into the content column, top-right next
+ * before. The favorite heart sits in the content column, top-right next
  * to the price — still the real `BookmarkButton`, just restyled via its
  * existing `className` override to read as a plain inline glyph instead
- * of a floating chip, since it's no longer sitting on top of a photo.
+ * of a floating chip, since it's not sitting on top of a photo.
  */
 export function ListingCardMarketplace({
   listing,
@@ -47,7 +55,7 @@ export function ListingCardMarketplace({
   isAuthenticated: boolean;
 }) {
   return (
-    <div className="group flex min-w-0 gap-2.5 overflow-hidden rounded-lg border border-border/70 bg-card p-2 transition-colors hover:border-primary/30 sm:gap-3 sm:p-2.5">
+    <div className="group flex min-w-0 gap-2.5 overflow-hidden rounded-lg border border-border/70 bg-card p-2 shadow-sm transition-colors hover:border-primary/30 sm:gap-3 sm:p-2.5">
       <Link
         href={listing.href}
         aria-label={listing.title}
@@ -70,7 +78,9 @@ export function ListingCardMarketplace({
 
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 py-0.5">
         <div className="flex items-start justify-between gap-1.5">
-          <p className="text-sm font-bold text-primary sm:text-base">{listing.priceLabel}</p>
+          <p className="min-w-0 truncate text-xs font-medium text-primary sm:text-sm">
+            {listing.priceFullLabel}
+          </p>
           <BookmarkButton
             slug={listing.bookmarkKey}
             isAuthenticated={isAuthenticated}
@@ -81,7 +91,7 @@ export function ListingCardMarketplace({
 
         <Link
           href={listing.href}
-          className="line-clamp-1 text-xs font-medium text-foreground transition-colors hover:text-primary sm:text-sm"
+          className="line-clamp-1 text-sm font-semibold text-foreground transition-colors hover:text-primary sm:text-base"
         >
           {listing.title}
         </Link>

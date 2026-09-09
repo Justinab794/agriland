@@ -47,12 +47,17 @@ export function ListingGrid({
   // on top of one another, which Tailwind can't reliably resolve since
   // same-specificity utilities' cascade order depends on generation order,
   // not usage order.
+  //
+  // Marketplace gap widened slightly (price/depth polish batch: gap-2 ->
+  // gap-2.5, etc.) specifically so each card's new `shadow-sm` (see
+  // `ListingCardMarketplace`) has room to actually render between rows —
+  // still compact, not the default variant's wider spacing.
   const gridClassName =
     variant === "marketplace"
-      ? "grid grid-cols-1 gap-2 sm:gap-2.5 lg:grid-cols-2 lg:gap-3"
+      ? "grid grid-cols-1 gap-2.5 sm:gap-3 lg:grid-cols-2 lg:gap-3.5"
       : "grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6";
 
-  return (
+  const grid = (
     <div className={gridClassName}>
       {listings.map((listing, index) => (
         <div
@@ -75,4 +80,15 @@ export function ListingGrid({
       ))}
     </div>
   );
+
+  // Price/depth polish batch, marketplace variant only: a very subtle
+  // tinted "tray" behind the grid so each card's white surface + shadow
+  // actually separates from the page instead of sitting on identical
+  // white space. `bg-muted/60` (not a full-opacity bg-muted) keeps this
+  // extremely subtle rather than a hard-edged panel. The default variant
+  // (Saved Listings) is returned completely unwrapped, unchanged.
+  if (variant === "marketplace") {
+    return <div className="rounded-xl bg-muted/60 p-2 sm:p-2.5">{grid}</div>;
+  }
+  return grid;
 }

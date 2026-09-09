@@ -67,6 +67,42 @@ export function formatPrice(listing: Pick<Listing, "price" | "dealType">): strin
   return listing.dealType === "sale" ? amount : `${amount} / year`;
 }
 
+/**
+ * Full, unabbreviated INR amount with proper Indian comma grouping — e.g.
+ * 8500000 -> "₹8,50,000", 12000000 -> "₹1,20,00,000". No Lakh/Crore
+ * abbreviation, unlike `formatInrCompact` above. Added specifically for
+ * the `/listings` marketplace card price display (visual polish batch);
+ * every other price display in the app (homepage, property detail,
+ * messages, My Listings, Saved Listings) still uses the existing compact
+ * formatter and is untouched by this addition.
+ *
+ * `Math.round` only guards against a stray fractional value producing a
+ * malformed digit-grouped string — real listing prices are whole-rupee
+ * amounts in practice, and this never touches the actual stored `price`,
+ * only how it's displayed here.
+ */
+export function formatInrFull(amount: number): string {
+  const rounded = Math.max(0, Math.round(amount));
+  const digits = String(rounded);
+  if (digits.length <= 3) return `₹${digits}`;
+
+  const lastThree = digits.slice(-3);
+  let rest = digits.slice(0, -3);
+  const groups: string[] = [];
+  while (rest.length > 0) {
+    const start = Math.max(0, rest.length - 2);
+    groups.unshift(rest.slice(start));
+    rest = rest.slice(0, start);
+  }
+  return `₹${groups.join(",")},${lastThree}`;
+}
+
+/** Full, unabbreviated counterpart to `formatPrice` — see `formatInrFull`. */
+export function formatPriceFull(listing: Pick<Listing, "price" | "dealType">): string {
+  const amount = formatInrFull(listing.price);
+  return listing.dealType === "sale" ? amount : `${amount} / year`;
+}
+
 export function formatSize(sizeAcres: number): string {
   return `${sizeAcres} Acre${sizeAcres === 1 ? "" : "s"}`;
 }
@@ -106,6 +142,11 @@ const PRICE_UNIT_SUFFIX: Record<PriceUnit, string> = {
 
 export function formatPriceRecord(record: Pick<ListingRecord, "price" | "priceUnit">): string {
   return `${formatInrCompact(record.price)}${PRICE_UNIT_SUFFIX[record.priceUnit]}`;
+}
+
+/** Full, unabbreviated counterpart to `formatPriceRecord` — see `formatInrFull`. */
+export function formatPriceRecordFull(record: Pick<ListingRecord, "price" | "priceUnit">): string {
+  return `${formatInrFull(record.price)}${PRICE_UNIT_SUFFIX[record.priceUnit]}`;
 }
 
 export function formatLocationRecord(

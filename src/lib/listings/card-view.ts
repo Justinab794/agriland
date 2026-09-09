@@ -3,7 +3,9 @@ import {
   formatLocationShort,
   formatPostedDate,
   formatPrice,
+  formatPriceFull,
   formatPriceRecord,
+  formatPriceRecordFull,
   formatSize,
 } from "@/lib/listings/format";
 import type { ListingRecordWithImages } from "@/lib/listings/queries";
@@ -27,6 +29,15 @@ import type { DealType, LandType, Listing } from "@/lib/listings/types";
  * `ListingCardCompact`, `/listings/[slug]`'s related-listings section)
  * keeps working unchanged since these are new, optional-to-use fields, not
  * a change to any existing one.
+ *
+ * `priceFullLabel` (price-format polish batch) is the same kind of
+ * addition: a full, unabbreviated (no Lakh/Crore) price string, computed
+ * alongside the existing `priceLabel` via `formatPriceFull`/
+ * `formatPriceRecordFull` rather than replacing it. Only the `/listings`
+ * marketplace card (`ListingCardMarketplace`) reads this field —
+ * `priceLabel` itself is untouched, so every other `priceLabel` consumer
+ * (`ListingCard`, `ListingCardCompact`, Similar Properties, homepage,
+ * Saved Listings) keeps showing the existing compact format unchanged.
  */
 export interface ListingCardView {
   id: string;
@@ -38,6 +49,8 @@ export interface ListingCardView {
   dealType: DealType;
   landType: LandType;
   priceLabel: string;
+  /** Full, unabbreviated price (e.g. "₹8,50,000") — `/listings` marketplace card only, see above. */
+  priceFullLabel: string;
   locationLabel: string;
   sizeLabel: string;
   /** Pre-formatted absolute "listed on" date, e.g. "24 Aug 2026" — see `formatPostedDate`. */
@@ -56,6 +69,7 @@ export function mockListingToCardView(listing: Listing): ListingCardView {
     dealType: listing.dealType,
     landType: listing.landType,
     priceLabel: formatPrice(listing),
+    priceFullLabel: formatPriceFull(listing),
     locationLabel: formatLocationShort(listing.location),
     sizeLabel: formatSize(listing.sizeAcres),
     postedLabel: formatPostedDate(listing.postedAt),
@@ -73,6 +87,7 @@ export function realListingToCardView(listing: ListingRecordWithImages): Listing
     dealType: listing.dealType,
     landType: listing.landType,
     priceLabel: formatPriceRecord(listing),
+    priceFullLabel: formatPriceRecordFull(listing),
     locationLabel: formatLocationRecord(listing),
     sizeLabel: formatSize(listing.acreage),
     postedLabel: formatPostedDate(listing.createdAt),
