@@ -8,6 +8,7 @@ export function AuthTabs({
   mode,
   redirectTo,
   initialEmail,
+  initialPhone,
   onSwitchToLogin,
 }: {
   mode: "login" | "signup";
@@ -15,8 +16,10 @@ export function AuthTabs({
   redirectTo?: string;
   /** Prefills the email field — carried over from an "account already exists" switch, or a dedicated /login?email= link. */
   initialEmail?: string;
-  /** Only meaningful for signup's "account already exists" notice — see `EmailAuthForm`'s own doc comment. */
-  onSwitchToLogin?: (email: string) => void;
+  /** Prefills the phone field — carried over from a phone "already registered" switch (see `PhoneAuthForm`'s doc comment). Dedicated /login has no equivalent `?phone=` URL param, unlike email. */
+  initialPhone?: string;
+  /** Only meaningful for signup's "account already exists" notices — see `EmailAuthForm`'s and `PhoneAuthForm`'s own doc comments. */
+  onSwitchToLogin?: (email: string, phone?: string) => void;
 }) {
   return (
     <Tabs defaultValue="email">
@@ -42,7 +45,16 @@ export function AuthTabs({
         />
       </TabsContent>
       <TabsContent value="phone">
-        <PhoneAuthForm mode={mode} redirectTo={redirectTo} />
+        {/* Same remount-on-mode-switch reasoning as EmailAuthForm above —
+            otherwise a stale "phone-existing-account" result would linger
+            after switching to login. */}
+        <PhoneAuthForm
+          key={mode}
+          mode={mode}
+          redirectTo={redirectTo}
+          initialPhone={initialPhone}
+          onSwitchToLogin={onSwitchToLogin}
+        />
       </TabsContent>
     </Tabs>
   );

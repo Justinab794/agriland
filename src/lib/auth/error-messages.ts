@@ -38,12 +38,23 @@ const CONTEXT_FALLBACK: Record<AuthErrorContext, string> = {
   "password-update": GENERIC_FALLBACK,
 };
 
+/**
+ * Substring GoTrue returns from `/otp` when `shouldCreateUser: false` and no
+ * account exists for the given phone/email — the same signal phone LOGIN
+ * already relies on (see `KNOWN_PATTERNS` below), and now also reused by
+ * `sendPhoneOtp`'s signup-mode existence pre-check (`actions.ts`) to tell a
+ * genuinely new number apart from one that already has an account. Exported
+ * (rather than duplicated as a second string literal) so both call sites
+ * can never drift out of sync with each other.
+ */
+export const OTP_ACCOUNT_NOT_FOUND_PATTERN = "signups not allowed for otp";
+
 /** Ordered [substring, friendly message] pairs — first match wins, so more specific phrases should sit above shorter/looser ones that could also match. */
 const KNOWN_PATTERNS: Array<[pattern: string, message: string]> = [
   ["invalid login credentials", "That email and password combination doesn't match an AgriLand account."],
   ["email not confirmed", "Please confirm your email before logging in."],
   ["user already registered", "An account with this email already exists."],
-  ["signups not allowed for otp", "We couldn't find an account with this number. Try signing up instead."],
+  [OTP_ACCOUNT_NOT_FOUND_PATTERN, "We couldn't find an account with this number. Try signing up instead."],
   ["token has expired", "That code is incorrect or has expired. Request a new one."],
   ["invalid otp", "That code is incorrect or has expired. Request a new one."],
   ["invalid token", "That code is incorrect or has expired. Request a new one."],

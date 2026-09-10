@@ -1,9 +1,11 @@
 "use client";
 
 import { Phone, ShieldCheck } from "lucide-react";
+import Link from "next/link";
 import { useActionState, useEffect, useState } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   InputOTP,
@@ -18,15 +20,75 @@ import { OTP_LENGTH } from "@/lib/auth/validation";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
+/**
+ * "This number already has an account" notice (phone duplicate-account
+ * batch) — shown instead of the OTP-entry step when `sendPhoneOtp` detects
+ * an existing account during signup. Mirrors `EmailAuthForm`'s
+ * `ExistingAccountNotice` (message + a "Log in" action that carries the
+ * typed value over, or a plain link when no in-modal switch is available),
+ * with one deliberate difference: unlike email, Supabase has already
+ * dispatched a real login OTP to this number as a side effect of detecting
+ * it (see `sendPhoneOtp`'s doc comment) — this notice never shows or asks
+ * for that code. Proceeding to "Log in" sends its own fresh one instead of
+ * trying to reuse it, so the signup flow and the login flow never share an
+ * in-flight OTP.
+ */
+function PhoneExistingAccountNotice({
+  phone,
+  onSwitchToLogin,
+}: {
+  phone: string;
+  onSwitchToLogin?: (email: string, phone?: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/40 p-3">
+        <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+          <Phone className="size-4" aria-hidden="true" />
+        </span>
+        <div className="flex flex-col gap-0.5">
+          <p className="text-sm font-medium text-foreground">Mobile number already registered</p>
+          <p className="text-sm text-muted-foreground">
+            This mobile number is already registered. Please log in instead.
+          </p>
+        </div>
+      </div>
+
+      {onSwitchToLogin ? (
+        <Button type="button" className="w-full" onClick={() => onSwitchToLogin("", phone)}>
+          Log in
+        </Button>
+      ) : (
+        <Link
+          href="/login"
+          className="inline-flex h-8 w-full items-center justify-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          Log in
+        </Link>
+      )}
+    </div>
+  );
+}
+
 export function PhoneAuthForm({
   mode,
   redirectTo,
+  initialPhone = "",
+  onSwitchToLogin,
 }: {
   mode: "login" | "signup";
   /** Same-origin path to return to after successful verification. Omit to keep the default (/account). */
   redirectTo?: string;
+  /** Prefills the phone field — carried over from an "already registered" switch. */
+  initialPhone?: string;
+  /** Only meaningful for signup's "already registered" notice — see `PhoneExistingAccountNotice` above. */
+  onSwitchToLogin?: (email: string, phone?: string) => void;
 }) {
-  const [phone, setPhone] = useState("");
+  // `initialPhone` may arrive in E.164 form (`sendState.phone` from the
+  // server action, e.g. "+919876543210", when carried over from the
+  // "already registered" notice below) — normalized to the same bare
+  // 10-digit local format the input field itself displays and edits.
+  const [phone, setPhone] = useState(() => initialPhone.replace(/\D/g, "").slice(-10));
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [cooldown, setCooldown] = useState(0);
@@ -60,6 +122,12 @@ export function PhoneAuthForm({
     }, 1000);
     return () => clearInterval(timer);
   }, [cooldown]);
+
+  if (sendState.status === "phone-existing-account") {
+    return (
+      <PhoneExistingAccountNotice phone={sendState.phone} onSwitchToLogin={onSwitchToLogin} />
+    );
+  }
 
   if (!otpSent) {
     return (

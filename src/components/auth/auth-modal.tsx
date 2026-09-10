@@ -16,6 +16,7 @@ export function AuthModal({
   onModeChange,
   redirectTo,
   emailHint,
+  phoneHint,
   onSwitchToLogin,
 }: {
   open: boolean;
@@ -24,7 +25,8 @@ export function AuthModal({
   onModeChange: (mode: "login" | "signup") => void;
   redirectTo: string;
   emailHint?: string;
-  onSwitchToLogin?: (email: string) => void;
+  phoneHint?: string;
+  onSwitchToLogin?: (email: string, phone?: string) => void;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -44,6 +46,7 @@ export function AuthModal({
           mode={mode}
           redirectTo={redirectTo}
           initialEmail={emailHint}
+          initialPhone={phoneHint}
           onSwitchToLogin={onSwitchToLogin}
         />
 

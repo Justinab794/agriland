@@ -2,7 +2,10 @@
 
 import { redirect } from "next/navigation";
 
-import { toFriendlyAuthErrorMessage } from "@/lib/auth/error-messages";
+import {
+  OTP_ACCOUNT_NOT_FOUND_PATTERN,
+  toFriendlyAuthErrorMessage,
+} from "@/lib/auth/error-messages";
 import { type AuthActionState } from "@/lib/auth/state";
 import { getRequestOrigin } from "@/lib/auth/site-url";
 import { createClient } from "@/lib/supabase/server";
@@ -257,6 +260,33 @@ export async function updateUserPassword(
   return { status: "success", message: "Your password has been updated. You can now log in." };
 }
 
+/**
+ * Phone duplicate-account batch: for signup mode only, an existence
+ * pre-check runs before the real signup OTP is sent, so an already-registered
+ * number gets a distinguishing message instead of just silently receiving
+ * another OTP (see `PhoneAuthForm`'s doc comment for the full explanation of
+ * why this needs a real request rather than a side-effect-free check).
+ *
+ * The pre-check is exactly `signInWithOtp({ phone, shouldCreateUser: false
+ * })` — the same call phone LOGIN already makes unconditionally. Per
+ * Supabase's own documented behavior, this either:
+ * - errors (no OTP sent) when no account exists for the phone — the
+ *   existing `OTP_ACCOUNT_NOT_FOUND_PATTERN` signal phone LOGIN already
+ *   relies on — in which case this is a genuinely new number: fall through
+ *   to the real signup send (`shouldCreateUser: true`), which creates the
+ *   account and sends the actual signup OTP; or
+ * - succeeds when an account already exists — but this necessarily DOES
+ *   dispatch a real OTP to that existing account as an unavoidable side
+ *   effect (GoTrue's phone/OTP endpoint has no side-effect-free way to
+ *   test existence — this is the same anti-enumeration design that keeps
+ *   phone existence from being queryable at all). That OTP is never shown
+ *   or acted on here; the UI tells the visitor to log in instead, and a
+ *   fresh "Send OTP" from the login tab issues its own new code.
+ *
+ * Any OTHER pre-check error (rate limit, invalid phone, disabled SMS
+ * provider) is surfaced immediately rather than retried, so a broken send
+ * doesn't silently get attempted twice.
+ */
 export async function sendPhoneOtp(
   _prevState: AuthActionState,
   formData: FormData,
@@ -269,6 +299,27 @@ export async function sendPhoneOtp(
   }
 
   const supabase = await createClient();
+
+  if (mode === "signup") {
+    const probe = await supabase.auth.signInWithOtp({
+      phone,
+      options: { shouldCreateUser: false },
+    });
+
+    if (!probe.error) {
+      return {
+        status: "phone-existing-account",
+        message: "This mobile number is already registered.",
+        phone,
+      };
+    }
+
+    if (!probe.error.message.toLowerCase().includes(OTP_ACCOUNT_NOT_FOUND_PATTERN)) {
+      console.error("sendPhoneOtp: signup existence pre-check failed", probe.error);
+      return errorState(toFriendlyAuthErrorMessage(probe.error, "phone-signup"));
+    }
+  }
+
   const { error } = await supabase.auth.signInWithOtp({
     phone,
     options: { shouldCreateUser: mode === "signup" },
