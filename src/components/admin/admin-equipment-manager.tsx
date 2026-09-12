@@ -1,12 +1,14 @@
 "use client";
 
-import Link from "next/link";
+import { Inbox, Wrench } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 
 import { AdminModerationActions } from "@/components/admin/admin-moderation-actions";
-import { Badge } from "@/components/ui/badge";
+import { AdminRecordCard } from "@/components/admin/admin-record-card";
+import { AdminRecordThumbnail } from "@/components/admin/admin-record-thumbnail";
+import { AdminSearchInput } from "@/components/admin/admin-search-input";
+import { AdminStatusBadge } from "@/components/admin/admin-status-badge";
 import { buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -21,6 +23,7 @@ import {
   adminRestoreEquipmentServiceAction,
 } from "@/lib/admin/equipment-service-actions";
 import type { AdminEquipmentServiceRow } from "@/lib/admin/types";
+import { formatInrCompact } from "@/lib/listings/format";
 import { cn } from "@/lib/utils";
 
 const STATUS_LABEL: Record<AdminEquipmentServiceRow["status"], string> = {
@@ -70,15 +73,10 @@ export function AdminEquipmentManager({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Input
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by title…"
-          className="sm:max-w-xs"
-        />
+      <div className="flex gap-2">
+        <AdminSearchInput value={search} onChange={setSearch} placeholder="Search by title…" />
         <Select value={statusFilter} onValueChange={(value) => value && setStatusFilter(value as typeof statusFilter)}>
-          <SelectTrigger className="w-full sm:w-40">
+          <SelectTrigger size="sm" className="w-28 shrink-0 sm:w-36">
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -91,7 +89,7 @@ export function AdminEquipmentManager({
           </SelectContent>
         </Select>
         <Select value={typeFilter} onValueChange={(value) => value && setTypeFilter(value as typeof typeFilter)}>
-          <SelectTrigger className="w-full sm:w-40">
+          <SelectTrigger size="sm" className="w-28 shrink-0 sm:w-36">
             <SelectValue placeholder="Type" />
           </SelectTrigger>
           <SelectContent>
@@ -110,47 +108,50 @@ export function AdminEquipmentManager({
       </p>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-          No listings match.
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          <Inbox className="size-5 text-muted-foreground/50" aria-hidden="true" />
+          No equipment or services found.
         </div>
       ) : (
         <div className="flex flex-col gap-2">
           {filtered.map((row) => (
-            <div key={row.id} className="flex flex-col gap-2 rounded-lg border border-border/80 px-3 py-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium text-foreground">{row.title}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {row.ownerDisplayName ?? "Unnamed owner"} · {TYPE_LABEL[row.listingType]} ·{" "}
-                    {row.categoryName} · {new Date(row.createdAt).toLocaleDateString()}
-                  </p>
-                </div>
-                <Badge variant="secondary" className="shrink-0">
-                  {STATUS_LABEL[row.status]}
-                </Badge>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <Link
-                  href={`/equipment-services/${row.id}`}
-                  target="_blank"
-                  className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
-                >
-                  View
-                </Link>
-                <AdminModerationActions
-                  id={row.id}
-                  status={row.status}
-                  itemLabel="Listing"
-                  onArchive={adminArchiveEquipmentServiceAction}
-                  onRestore={adminRestoreEquipmentServiceAction}
-                  onHide={adminHideEquipmentServiceAction}
-                  onDelete={adminDeleteEquipmentServiceAction}
-                  onStatusChange={handleStatusChange}
-                  onDeleted={handleDeleted}
-                />
-              </div>
-            </div>
+            <AdminRecordCard
+              key={row.id}
+              titleHref={`/equipment-services/${row.id}`}
+              title={row.title}
+              thumbnail={
+                <AdminRecordThumbnail src={row.coverImageUrl} alt={row.title} fallbackIcon={Wrench} />
+              }
+              status={<AdminStatusBadge status={row.status} />}
+              metaLines={[
+                row.ownerDisplayName ?? "Unnamed owner",
+                `${TYPE_LABEL[row.listingType]} · ${row.categoryName}`,
+                ...(row.priceAmount !== null ? [formatInrCompact(row.priceAmount)] : []),
+              ]}
+              actions={
+                <>
+                  <a
+                    href={`/equipment-services/${row.id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={cn(buttonVariants({ variant: "outline", size: "sm" }), "mr-auto")}
+                  >
+                    View
+                  </a>
+                  <AdminModerationActions
+                    id={row.id}
+                    status={row.status}
+                    itemLabel="Listing"
+                    onArchive={adminArchiveEquipmentServiceAction}
+                    onRestore={adminRestoreEquipmentServiceAction}
+                    onHide={adminHideEquipmentServiceAction}
+                    onDelete={adminDeleteEquipmentServiceAction}
+                    onStatusChange={handleStatusChange}
+                    onDeleted={handleDeleted}
+                  />
+                </>
+              }
+            />
           ))}
         </div>
       )}

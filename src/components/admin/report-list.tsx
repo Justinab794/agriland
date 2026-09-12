@@ -1,5 +1,6 @@
 "use client";
 
+import { Flag } from "lucide-react";
 import { useState } from "react";
 
 import { useToast } from "@/components/feedback/toast-provider";
@@ -28,11 +29,16 @@ export function ReportList({ reports: initialReports }: { reports: ReportWithTar
   }
 
   if (reports.length === 0) {
-    return <p className="text-sm text-muted-foreground">No open reports right now.</p>;
+    return (
+      <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+        <Flag className="size-5 text-muted-foreground/50" aria-hidden="true" />
+        No open reports.
+      </div>
+    );
   }
 
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       {reports.map((report) => (
         <ReportRow key={report.id} report={report} onResolved={() => removeFromList(report.id)} />
       ))}
@@ -135,24 +141,25 @@ function ReportRow({
   }[report.targetType];
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border/80 px-3 py-2.5">
+    <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-2.5 shadow-sm ring-1 ring-foreground/5 sm:p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{targetLabel}</p>
+          <p className="truncate text-sm font-semibold text-foreground">{targetLabel}</p>
           <p className="text-xs text-muted-foreground">
             {targetTypeLabel} · reported by{" "}
             {report.reporterDisplayName ?? "an AgriLand member"} ·{" "}
             {new Date(report.createdAt).toLocaleDateString()}
           </p>
         </div>
-        <Badge variant="secondary" className="shrink-0">
+        <Badge className="shrink-0 gap-1 border-transparent bg-muted px-1.5 font-medium text-muted-foreground">
+          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50" aria-hidden="true" />
           {report.status}
         </Badge>
       </div>
 
       <p className="text-sm text-foreground">{report.reason}</p>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2">
         {report.targetType === "listing" && (
           <Button
             type="button"

@@ -45,6 +45,8 @@ export interface AdminListingRow {
   price: number;
   status: ListingStatus;
   createdAt: string;
+  /** First image (lowest `sort_order`) from `listing_images`, or null if the listing has none. */
+  coverImageUrl: string | null;
 }
 
 export interface AdminProductRow {
@@ -56,6 +58,8 @@ export interface AdminProductRow {
   price: number;
   status: ProductStatus;
   createdAt: string;
+  /** First image (lowest `sort_order`) from `product_images`, or null if the product has none. */
+  coverImageUrl: string | null;
 }
 
 export interface AdminEquipmentServiceRow {
@@ -65,8 +69,12 @@ export interface AdminEquipmentServiceRow {
   ownerDisplayName: string | null;
   categoryName: string;
   listingType: "equipment" | "service";
+  /** Null for "negotiable"/"contact_for_price" listings — same column as the public listing page. */
+  priceAmount: number | null;
   status: EquipmentServiceStatus;
   createdAt: string;
+  /** First image (lowest `sort_order`) from `equipment_service_images`, or null if the listing has none. */
+  coverImageUrl: string | null;
 }
 
 /**

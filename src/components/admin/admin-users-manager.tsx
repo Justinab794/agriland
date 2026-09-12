@@ -1,10 +1,11 @@
 "use client";
 
-import { RotateCcw, ShieldOff } from "lucide-react";
+import { RotateCcw, ShieldOff, Users as UsersIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { AdminSearchInput } from "@/components/admin/admin-search-input";
+import { AdminUserStatusBadge } from "@/components/admin/admin-status-badge";
 import { useToast } from "@/components/feedback/toast-provider";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import { adminRestoreUserAction, adminSuspendUserDirectAction } from "@/lib/admin/user-actions";
 import type { AdminUserRow } from "@/lib/admin/types";
 
@@ -42,20 +42,16 @@ export function AdminUsersManager({ users: initialUsers }: { users: AdminUserRow
 
   return (
     <div className="flex flex-col gap-3">
-      <Input
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search by display name…"
-        className="sm:max-w-xs"
-      />
+      <AdminSearchInput value={search} onChange={setSearch} placeholder="Search by display name…" />
 
       <p className="text-xs text-muted-foreground">
         {filtered.length} of {users.length} user{users.length === 1 ? "" : "s"}
       </p>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-          No users match.
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
+          <UsersIcon className="size-5 text-muted-foreground/50" aria-hidden="true" />
+          No users found.
         </div>
       ) : (
         <div className="flex flex-col gap-2">
@@ -105,24 +101,21 @@ function UserRow({
   }
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border/80 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-2 rounded-xl border border-border/70 bg-card p-2.5 shadow-sm ring-1 ring-foreground/5 sm:flex-row sm:items-center sm:justify-between sm:p-3">
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-foreground">
-          {user.displayName ?? "Unnamed user"}
-        </p>
+        <div className="flex items-center gap-1.5">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {user.displayName ?? "Unnamed user"}
+          </p>
+          <AdminUserStatusBadge isSuspended={user.isSuspended} />
+        </div>
         <p className="text-xs text-muted-foreground">
           {user.listingCount} land · {user.productCount} products · {user.equipmentServiceCount}{" "}
           equipment/services
         </p>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {user.isSuspended ? (
-          <Badge variant="destructive">Suspended</Badge>
-        ) : (
-          <Badge variant="secondary">Active</Badge>
-        )}
-
+      <div className="flex shrink-0 items-center gap-1.5">
         {user.isSuspended ? (
           <Button
             type="button"

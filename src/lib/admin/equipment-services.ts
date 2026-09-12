@@ -10,6 +10,8 @@ import { equipmentServiceImagePathFromUrl } from "@/lib/supabase/storage";
 
 const EQUIPMENT_SERVICE_IMAGES_BUCKET = "equipment-service-images";
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
 export interface AdminEquipmentServiceFilters {
   status?: EquipmentServiceStatus;
   categoryId?: string;
@@ -24,7 +26,7 @@ export async function getAllEquipmentServicesForAdmin(
 
   let query = admin
     .from("equipment_services")
-    .select("id, title, owner_id, category_id, listing_type, status, created_at")
+    .select("id, title, owner_id, category_id, listing_type, price_amount, status, created_at")
     .order("created_at", { ascending: false });
   if (filters.status) query = query.eq("status", filters.status);
   if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
@@ -35,14 +37,19 @@ export async function getAllEquipmentServicesForAdmin(
   if (error) throw error;
   if (data.length === 0) return [];
 
+  const listingIds = data.map((row) => row.id);
   const ownerIds = Array.from(new Set(data.map((row) => row.owner_id)));
   const categoryIds = Array.from(new Set(data.map((row) => row.category_id)));
 
-  const [{ data: profileRows, error: profileError }, { data: categoryRows, error: categoryError }] =
-    await Promise.all([
-      admin.from("profiles").select("id, display_name").in("id", ownerIds),
-      admin.from("equipment_service_categories").select("id, name").in("id", categoryIds),
-    ]);
+  const [
+    { data: profileRows, error: profileError },
+    { data: categoryRows, error: categoryError },
+    coverImageById,
+  ] = await Promise.all([
+    admin.from("profiles").select("id, display_name").in("id", ownerIds),
+    admin.from("equipment_service_categories").select("id, name").in("id", categoryIds),
+    getCoverImagesByListingId(admin, listingIds),
+  ]);
   if (profileError) throw profileError;
   if (categoryError) throw categoryError;
 
@@ -56,9 +63,31 @@ export async function getAllEquipmentServicesForAdmin(
     ownerDisplayName: displayNameById.get(row.owner_id) ?? null,
     categoryName: categoryNameById.get(row.category_id) ?? "Other",
     listingType: row.listing_type,
+    priceAmount: row.price_amount,
     status: row.status,
     createdAt: row.created_at,
+    coverImageUrl: coverImageById.get(row.id) ?? null,
   }));
+}
+
+/** See `getCoverImagesByListingId` in `src/lib/admin/land.ts` — same one-query-for-the-batch reasoning, for equipment/services. */
+async function getCoverImagesByListingId(
+  admin: AdminClient,
+  listingIds: string[],
+): Promise<Map<string, string>> {
+  if (listingIds.length === 0) return new Map();
+  const { data, error } = await admin
+    .from("equipment_service_images")
+    .select("listing_id, image_url, sort_order")
+    .in("listing_id", listingIds)
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+
+  const coverByListingId = new Map<string, string>();
+  for (const row of data) {
+    if (!coverByListingId.has(row.listing_id)) coverByListingId.set(row.listing_id, row.image_url);
+  }
+  return coverByListingId;
 }
 
 async function setEquipmentServiceStatus(

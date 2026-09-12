@@ -10,6 +10,8 @@ import { productImagePathFromUrl } from "@/lib/supabase/storage";
 
 const PRODUCT_IMAGES_BUCKET = "product-images";
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
 export interface AdminProductFilters {
   status?: ProductStatus;
   categoryId?: string;
@@ -33,14 +35,19 @@ export async function getAllProductsForAdmin(
   if (error) throw error;
   if (data.length === 0) return [];
 
+  const productIds = data.map((row) => row.id);
   const vendorIds = Array.from(new Set(data.map((row) => row.vendor_id)));
   const categoryIds = Array.from(new Set(data.map((row) => row.category_id)));
 
-  const [{ data: profileRows, error: profileError }, { data: categoryRows, error: categoryError }] =
-    await Promise.all([
-      admin.from("profiles").select("id, display_name").in("id", vendorIds),
-      admin.from("product_categories").select("id, name").in("id", categoryIds),
-    ]);
+  const [
+    { data: profileRows, error: profileError },
+    { data: categoryRows, error: categoryError },
+    coverImageById,
+  ] = await Promise.all([
+    admin.from("profiles").select("id, display_name").in("id", vendorIds),
+    admin.from("product_categories").select("id, name").in("id", categoryIds),
+    getCoverImagesByProductId(admin, productIds),
+  ]);
   if (profileError) throw profileError;
   if (categoryError) throw categoryError;
 
@@ -56,7 +63,28 @@ export async function getAllProductsForAdmin(
     price: row.price,
     status: row.status,
     createdAt: row.created_at,
+    coverImageUrl: coverImageById.get(row.id) ?? null,
   }));
+}
+
+/** See `getCoverImagesByListingId` in `src/lib/admin/land.ts` — same one-query-for-the-batch reasoning, for products. */
+async function getCoverImagesByProductId(
+  admin: AdminClient,
+  productIds: string[],
+): Promise<Map<string, string>> {
+  if (productIds.length === 0) return new Map();
+  const { data, error } = await admin
+    .from("product_images")
+    .select("product_id, image_url, sort_order")
+    .in("product_id", productIds)
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+
+  const coverByProductId = new Map<string, string>();
+  for (const row of data) {
+    if (!coverByProductId.has(row.product_id)) coverByProductId.set(row.product_id, row.image_url);
+  }
+  return coverByProductId;
 }
 
 async function setProductStatus(productId: string, status: ProductStatus): Promise<void> {

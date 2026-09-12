@@ -85,57 +85,60 @@ export function AdminModerationActions({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       {status !== "archived" && (
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           disabled={pending}
           onClick={() => run(onArchive, "archived", "archived")}
-          className="gap-1.5 text-muted-foreground"
+          className="text-muted-foreground"
+          aria-label={`Archive ${itemLabel.toLowerCase()}`}
+          title="Archive"
         >
           <Archive className="size-3.5" aria-hidden="true" />
-          Archive
         </Button>
       )}
       {status !== "rejected" && (
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           disabled={pending}
           onClick={() => run(onHide, "rejected", "hidden")}
-          className="gap-1.5 text-muted-foreground"
+          className="text-muted-foreground"
+          aria-label={`Hide ${itemLabel.toLowerCase()}`}
+          title="Hide"
         >
           <ShieldOff className="size-3.5" aria-hidden="true" />
-          Hide
         </Button>
       )}
       {(status === "archived" || status === "rejected") && (
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-sm"
           disabled={pending}
           onClick={() => run(onRestore, "published", "restored")}
-          className="gap-1.5 text-muted-foreground"
+          className="text-muted-foreground"
+          aria-label={`Restore ${itemLabel.toLowerCase()}`}
+          title="Restore"
         >
           <RotateCcw className="size-3.5" aria-hidden="true" />
-          Restore
         </Button>
       )}
 
       <Button
         type="button"
-        variant="ghost"
-        size="sm"
+        variant="destructive"
+        size="icon-sm"
         disabled={pending}
         onClick={() => setDeleteOpen(true)}
-        className="gap-1.5 text-destructive hover:text-destructive"
+        aria-label={`Permanently delete ${itemLabel.toLowerCase()}`}
+        title="Delete permanently"
       >
         <Trash2 className="size-3.5" aria-hidden="true" />
-        Delete
       </Button>
 
       <Dialog open={deleteOpen} onOpenChange={(next) => !pending && setDeleteOpen(next)}>

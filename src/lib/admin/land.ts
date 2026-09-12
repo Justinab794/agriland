@@ -22,6 +22,8 @@ import type { ListingStatus } from "@/lib/listings/types";
 
 const LISTING_IMAGES_BUCKET = "listing-images";
 
+type AdminClient = ReturnType<typeof createAdminClient>;
+
 export interface AdminListingFilters {
   status?: ListingStatus;
   search?: string;
@@ -43,11 +45,13 @@ export async function getAllListingsForAdmin(
   if (error) throw error;
   if (data.length === 0) return [];
 
+  const listingIds = data.map((row) => row.id);
   const ownerIds = Array.from(new Set(data.map((row) => row.owner_id)));
-  const { data: profileRows, error: profileError } = await admin
-    .from("profiles")
-    .select("id, display_name")
-    .in("id", ownerIds);
+
+  const [{ data: profileRows, error: profileError }, coverImageById] = await Promise.all([
+    admin.from("profiles").select("id, display_name").in("id", ownerIds),
+    getCoverImagesByListingId(admin, listingIds),
+  ]);
   if (profileError) throw profileError;
   const displayNameById = new Map(profileRows.map((row) => [row.id, row.display_name]));
 
@@ -63,7 +67,34 @@ export async function getAllListingsForAdmin(
     price: row.price,
     status: row.status,
     createdAt: row.created_at,
+    coverImageUrl: coverImageById.get(row.id) ?? null,
   }));
+}
+
+/**
+ * One extra query for the whole batch (never per-row — avoids N+1),
+ * returning only the first image (lowest `sort_order`) per listing. `.in()`
+ * plus a single client-side reduce is used instead of Postgres `DISTINCT
+ * ON` since supabase-js has no builtin for it; at this marketplace's scale
+ * (dozens of rows, a handful of images each) this is negligible.
+ */
+async function getCoverImagesByListingId(
+  admin: AdminClient,
+  listingIds: string[],
+): Promise<Map<string, string>> {
+  if (listingIds.length === 0) return new Map();
+  const { data, error } = await admin
+    .from("listing_images")
+    .select("listing_id, image_url, sort_order")
+    .in("listing_id", listingIds)
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+
+  const coverByListingId = new Map<string, string>();
+  for (const row of data) {
+    if (!coverByListingId.has(row.listing_id)) coverByListingId.set(row.listing_id, row.image_url);
+  }
+  return coverByListingId;
 }
 
 async function setListingStatus(listingId: string, status: ListingStatus): Promise<void> {

@@ -86,12 +86,16 @@ export default async function AdminPage() {
 
   return (
     <>
-      <main className="flex-1 py-6 sm:py-8">
+      {/* pb-24 clears the fixed mobile bottom nav (see MobileBottomNav — not
+          modified here, only this route's own bottom padding); md:pb-8 is
+          the normal amount once that nav is hidden at the md breakpoint. */}
+      <main className="flex-1 py-5 pb-24 sm:py-6 md:pb-8">
         <Container className="mx-auto flex max-w-5xl flex-col gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Admin</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Manage listings, products, equipment & services, users, and reports.
+            <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-2xl">Admin</h1>
+            <p className="text-sm text-muted-foreground">Marketplace management</p>
+            <p className="mt-0.5 text-xs text-muted-foreground/80">
+              Land, products, equipment, users &amp; reports
             </p>
           </div>
 
