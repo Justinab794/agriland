@@ -5,21 +5,23 @@ import "server-only";
 // this file is "server-only"-guarded because it calls the upstream
 // provider, and a client component needs those helpers without pulling a
 // server-only module into its bundle.
-import { MARKET_COMMODITIES } from "@/lib/market-prices/commodities";
+import { getMarketCommodity, type MarketCommodity } from "@/lib/market-prices/commodities";
 import { normalizeMandiRecord } from "@/lib/market-prices/normalize";
 import { getConfiguredMarketPriceProvider } from "@/lib/market-prices/provider";
 import type { AgriculturalMarketPrice, MarketPriceFeedResult } from "@/lib/market-prices/types";
 
 /**
  * Safety ceiling on how many records `fetchByCommodity` will page through
- * for one commodity — not a single request's `limit`. Every one of this
- * feature's 13 curated commodities has a verified live total between 9 and
- * 577 (see `src/lib/market-prices/commodities.ts`'s own doc comment), so
- * 1000 comfortably covers each commodity's *complete* current record set
- * with headroom, while still bounding worst-case pagination if a future
- * commodity's total turns out to be far larger than anything seen so far.
+ * for one commodity — not a single request's `limit`. Verified live totals
+ * across the curated catalogue range from single digits (e.g. Rubber,
+ * Jute) up to 1,601 (Green Gram/Moong) — 2500 comfortably covers every
+ * commodity's *complete* current record set with real headroom, while
+ * still bounding worst-case pagination if some future commodity's total
+ * turns out to be far larger than anything seen so far. (Getting this too
+ * low silently and permanently excludes a real high-volume commodity from
+ * every result, since it would never be able to reach `complete: true`.)
  */
-const MAX_RECORDS_PER_COMMODITY = 1000;
+const MAX_RECORDS_PER_COMMODITY = 2500;
 
 /**
  * How many commodities' fetches (each itself a sequential chain of
@@ -72,10 +74,21 @@ async function mapWithConcurrencyLimit<T, R>(
  * API key or a total upstream failure both resolve to a typed,
  * non-crashing result; a partial failure (some commodities fetched, others
  * didn't) still returns `"ok"` with whatever succeeded, since one crop's
- * upstream hiccup shouldn't blank out the other twelve.
+ * upstream hiccup shouldn't blank out the others.
  *
- * Design note on request shape: this fetches once per curated commodity,
- * up to `COMMODITY_FETCH_CONCURRENCY` at a time rather than all 13 at once
+ * Commodity-expansion audit: this now takes an explicit `commodityIds`
+ * list rather than always fetching every curated commodity. Once the
+ * catalogue grew from 13 to ~50 commodities, "always fetch everything"
+ * would mean every page view costs up to 50 upstream requests instead of
+ * however many the view actually needs — the homepage only ever needs its
+ * 6 featured commodities (`HOMEPAGE_COMMODITY_IDS`), and `/market-prices`
+ * only needs whichever single commodity the visitor currently has
+ * selected (see its own page/query-params). Unknown ids are silently
+ * skipped rather than erroring — this is always called with ids already
+ * validated against `MARKET_COMMODITIES` by the caller.
+ *
+ * Design note on request shape: this fetches once per requested commodity,
+ * up to `COMMODITY_FETCH_CONCURRENCY` at a time rather than all at once
  * (see `mapWithConcurrencyLimit` above — a second-audit fix for exactly the
  * kind of simultaneous-burst load a shared government API's rate limiter
  * is likely to react to), and each commodity's own fetch pages internally
@@ -87,10 +100,7 @@ async function mapWithConcurrencyLimit<T, R>(
  * for 30 minutes (`next.revalidate` in the adapter) — this is not a single
  * "give me everything" call because the only server-side filter verified
  * to work against the live API is `filters[commodity]`, one commodity at a
- * time. Both the homepage section and `/market-prices` share this same
- * fetch, so a real user's page view never triggers any additional upstream
- * requests within the cache window, regardless of how many commodities or
- * filters they view afterward.
+ * time.
  *
  * Correctness guarantee (second audit): a commodity whose pagination didn't
  * reach full coverage (`complete: false` — typically a later page hitting a
@@ -102,14 +112,18 @@ async function mapWithConcurrencyLimit<T, R>(
  * "latest price" for it. Every other, fully-fetched commodity is
  * unaffected.
  */
-export async function getMarketPrices(): Promise<MarketPriceFeedResult> {
+export async function getMarketPrices(commodityIds: readonly string[]): Promise<MarketPriceFeedResult> {
   const provider = getConfiguredMarketPriceProvider();
   if (!provider) {
     return { status: "unconfigured" };
   }
 
+  const commodities = commodityIds
+    .map((id) => getMarketCommodity(id))
+    .filter((commodity): commodity is MarketCommodity => commodity !== undefined);
+
   const results = await mapWithConcurrencyLimit(
-    MARKET_COMMODITIES,
+    commodities,
     COMMODITY_FETCH_CONCURRENCY,
     async (commodity) => {
       const { records: rawRecords, complete } = await provider.fetchByCommodity(

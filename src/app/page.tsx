@@ -13,6 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { realListingToCardView, type ListingCardView } from "@/lib/listings/card-view";
 import { searchPublishedListings } from "@/lib/listings/queries";
+import { HOMEPAGE_COMMODITY_IDS } from "@/lib/market-prices/commodities";
 import { getMarketPrices } from "@/lib/market-prices/service";
 import type { MarketPriceFeedResult } from "@/lib/market-prices/types";
 import { getAuthUser } from "@/lib/supabase/auth";
@@ -36,8 +37,10 @@ export default async function Home() {
   const featuredListings = listings.slice(0, 6);
 
   // getMarketPrices() never throws (see its own doc comment) — no try/catch
-  // needed here, unlike the listings fetch above.
-  const marketPricesResult: MarketPriceFeedResult = await getMarketPrices();
+  // needed here, unlike the listings fetch above. Only the homepage's
+  // small featured set is fetched — never the full, much larger curated
+  // catalogue (see getMarketPrices's own doc comment on why).
+  const marketPricesResult: MarketPriceFeedResult = await getMarketPrices(HOMEPAGE_COMMODITY_IDS);
 
   return (
     <>

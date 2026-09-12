@@ -4,34 +4,31 @@ import { MarketPriceTickerRow } from "@/components/home/market-price-ticker-row"
 import { LiveStatusPill } from "@/components/market-prices/live-status-pill";
 import { MarketPriceAttribution } from "@/components/market-prices/market-price-attribution";
 import { buttonVariants } from "@/components/ui/button";
+import { HOMEPAGE_COMMODITY_IDS, getMarketCommodity } from "@/lib/market-prices/commodities";
 import { formatMandiDate, todayIsoDate } from "@/lib/market-prices/format";
 import { getLatestPriceDate, pickRepresentativePrices } from "@/lib/market-prices/selectors";
-import type { MarketPriceFeedResult } from "@/lib/market-prices/types";
+import type { AgriculturalMarketPrice, MarketPriceFeedResult } from "@/lib/market-prices/types";
 import { cn } from "@/lib/utils";
 
 /**
  * Homepage "Agricultural Market Rates" section — real, government-sourced
  * daily mandi prices only: `result` is whatever `getMarketPrices()`
  * (`src/lib/market-prices/service.ts`) already resolved server-side in
- * `src/app/page.tsx` — this component never fetches, never calls the
- * upstream API itself, and never fabricates a price, a trend, or a
- * percentage change (none of which the source provides).
+ * `src/app/page.tsx`, scoped to exactly `HOMEPAGE_COMMODITY_IDS` (see that
+ * function's own doc comment on why the homepage never fetches the wider
+ * catalogue) — this component never fetches, never calls the upstream API
+ * itself, and never fabricates a price, a trend, or a percentage change
+ * (none of which the source provides).
  *
- * Visual redesign (per the reference screenshots' ticker/dashboard
- * direction): a dense, full-width vertical list of `MarketPriceTickerRow`s
- * instead of a grid/horizontal-scroll-rail of boxed cards — every row
+ * A dense, full-width vertical list of `MarketPriceTickerRow`s — every row
  * already fits its own width, so this needs no internal horizontal scroll
- * on mobile at all. "Updated today" is now a live-pulsing status pill
+ * on mobile at all. "Updated today" is a live-pulsing status pill
  * (`LiveStatusPill`) — but only pulses when the data really is from today;
  * otherwise it's a plain "Latest available: …" label, never a fake "live"
  * signal over stale data.
  */
-/** Keeps the homepage section compact — the full curated list is always one tap away via "View all market rates →". */
-const HOMEPAGE_COMMODITY_COUNT = 6;
-
 export function MarketRatesSection({ result }: { result: MarketPriceFeedResult }) {
-  const prices =
-    result.status === "ok" ? pickRepresentativePrices(result.prices).slice(0, HOMEPAGE_COMMODITY_COUNT) : [];
+  const prices = result.status === "ok" ? orderForHomepage(pickRepresentativePrices(result.prices)) : [];
 
   if (result.status !== "ok" || prices.length === 0) {
     return (
@@ -81,4 +78,13 @@ export function MarketRatesSection({ result }: { result: MarketPriceFeedResult }
       <MarketPriceAttribution />
     </div>
   );
+}
+
+/** Re-orders to match `HOMEPAGE_COMMODITY_IDS`'s intended featured order — `pickRepresentativePrices` otherwise follows the full catalogue's category-grouped order, which doesn't match the homepage's own featured-set order (e.g. Cotton would land after Onion/Potato instead of in its intended spot). */
+function orderForHomepage(prices: AgriculturalMarketPrice[]): AgriculturalMarketPrice[] {
+  const byLabel = new Map(prices.map((price) => [price.commodity, price]));
+  return HOMEPAGE_COMMODITY_IDS.map((id) => {
+    const label = getMarketCommodity(id)?.label;
+    return label ? byLabel.get(label) : undefined;
+  }).filter((price): price is AgriculturalMarketPrice => price !== undefined);
 }

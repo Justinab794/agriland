@@ -1,25 +1,29 @@
-import { Wheat } from "lucide-react";
-
+import { getCropVisual } from "@/components/market-prices/crop-icons";
 import { PriceRangeBar } from "@/components/market-prices/price-range-bar";
+import { getMarketCommodityByLabel } from "@/lib/market-prices/commodities";
 import { formatMandiPrice } from "@/lib/market-prices/format";
 import type { AgriculturalMarketPrice } from "@/lib/market-prices/types";
 
 /**
- * One compact homepage ticker row — replaces the previous boxed
- * `MarketPriceCard` grid/rail with a denser, full-width stock-ticker-style
- * list (visual direction from the reference screenshots), while keeping
- * every figure real: modal price is the prominent number (never labeled
- * "Market price" — see this feature's price-semantics requirements), and
- * `PriceRangeBar` shows today's real low/high around it instead of the
- * reference's fabricated sparkline/percentage-change columns, which this
- * feature never reproduces (see the market-prices service's own
- * data-correctness notes).
+ * One compact homepage ticker row. Modal price is the prominent number
+ * (never labeled "Market price" — see this feature's price-semantics
+ * requirements), with `PriceRangeBar` showing today's real low/high around
+ * it — never a fake sparkline or a day-over-day change/percentage (the
+ * source has no previous-day data for this resource; see the commodity-
+ * expansion audit). Each crop now gets its own hand-authored icon and a
+ * subtle, crop-specific accent color (`getCropVisual`) instead of every
+ * commodity sharing one generic Wheat icon — those colors identify the
+ * crop only, never price direction, since there is no legitimate
+ * day-over-day comparison to color-code here.
  */
 export function MarketPriceTickerRow({ price, dateLabel }: { price: AgriculturalMarketPrice; dateLabel: string }) {
+  const commodityId = getMarketCommodityByLabel(price.commodity)?.id ?? "";
+  const { Icon, badgeClassName } = getCropVisual(commodityId);
+
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-sm">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-        <Wheat className="size-4" aria-hidden="true" />
+      <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${badgeClassName}`}>
+        <Icon className="size-4.5" aria-hidden="true" />
       </span>
 
       <div className="min-w-0 flex-1">

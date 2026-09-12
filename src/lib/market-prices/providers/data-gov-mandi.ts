@@ -262,13 +262,29 @@ export function createDataGovMandiAdapter({ apiKey }: { apiKey: string }): Marke
         collected.push(...page.records);
       }
 
+      // `complete` is judged against the *raw* collected count (before the
+      // exact-match filter below) — the API's own `total` counts every
+      // substring match (e.g. "Onion" + "Onion Green"), so comparing an
+      // already-filtered count against it would make `complete` false
+      // forever even once every real record has genuinely been seen.
       const complete = collected.length >= total;
       if (!complete) {
         console.error(
           `data-gov-mandi: only collected ${collected.length}/${total} records for "${sourceValue}" before hitting the ${maxRecords}-record safety ceiling — treating as incomplete`,
         );
       }
-      return { records: collected.slice(0, maxRecords), complete };
+
+      // Third audit finding (commodity expansion): `filters[commodity]`
+      // does *substring* matching, not exact matching — confirmed live:
+      // `filters[commodity]=Onion` silently included ~180 real
+      // "Onion Green" records alongside genuine "Onion" ones, and
+      // `filters[commodity]=Areca Nut` matched an unrelated commodity
+      // ("Ground Nut Seed") entirely. Every record is re-verified here
+      // against the exact `sourceValue` we asked for before being handed
+      // back — a record whose own `commodity` field doesn't match exactly
+      // is dropped rather than mislabeled as the requested commodity.
+      const exactMatches = collected.filter((record) => record.commodity === sourceValue);
+      return { records: exactMatches.slice(0, maxRecords), complete };
     },
   };
 }

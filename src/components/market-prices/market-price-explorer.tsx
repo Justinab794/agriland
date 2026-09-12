@@ -1,9 +1,12 @@
 "use client";
 
 import { Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
+import { CommoditySelectorDialog } from "@/components/market-prices/commodity-selector-dialog";
 import { CommoditySummaryCard } from "@/components/market-prices/commodity-summary-card";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -12,47 +15,49 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { MARKET_COMMODITIES } from "@/lib/market-prices/commodities";
+import { getMarketCommodity } from "@/lib/market-prices/commodities";
 import { formatMandiDate, formatMandiPrice } from "@/lib/market-prices/format";
 import { getCommodityStats, getLatestPriceDate } from "@/lib/market-prices/selectors";
+import { formatStateLabel } from "@/lib/market-prices/state-labels";
 import type { AgriculturalMarketPrice } from "@/lib/market-prices/types";
 
 /**
- * The full `/market-prices` dashboard — filters entirely client-side over
- * the single already-fetched, cached dataset `getMarketPrices()` resolved
- * server-side (see the page). Changing a filter never triggers a new
- * upstream request, exactly like the admin content managers'
- * fetch-once/filter-client-side pattern (`AdminLandManager` and siblings).
+ * The full `/market-prices` dashboard for one selected commodity — `prices`
+ * is already scoped server-side to exactly that commodity (see the page
+ * and `getMarketPrices`'s commodity-expansion audit note on why the wider
+ * catalogue is never fetched all at once). Search/state/district/grade
+ * filtering happens entirely client-side over this single-commodity
+ * dataset; only *changing the commodity* triggers a real navigation (via
+ * `CommoditySelectorDialog` → `router.push`), since that's the one filter
+ * dimension that actually requires new server-fetched data.
  *
- * The commodity filter now doubles as the "selected commodity" for the
- * summary dashboard at the top — picking "Wheat" here both narrows the
- * list below AND drives `CommoditySummaryCard`'s Low/Average/High Modal
- * stats, computed by `getCommodityStats()` over every real Wheat record
- * currently in the dataset (not just the ones the other filters currently
- * show), so the summary always reflects the whole commodity regardless of
- * a state/district/search narrowing applied on top.
+ * State display names are cleaned up for readability (`formatStateLabel` —
+ * e.g. AGMARKNET's own "Keralam" shows as "Kerala") without ever changing
+ * the underlying value used for filtering, which stays the API's raw
+ * string throughout.
  *
- * Commodity options are limited to AgriLand's curated, source-verified
- * list (`src/lib/market-prices/commodities.ts`) — never an arbitrary
- * free-text commodity search against the upstream API, since only these
- * 13 have had their exact source spelling verified. State/District/Grade
- * options are derived from whatever the fetched data actually contains,
- * not a hardcoded list.
+ * The page renders this with `key={selectedCommodityId}` — switching
+ * commodities is a real navigation to fresh server-fetched data, so React
+ * fully remounts this component (fresh filter state) rather than needing
+ * an effect to reset state/district/grade/search by hand.
  */
-export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPrice[] }) {
-  const commodityOptions = useMemo(() => {
-    const present = new Set(prices.map((price) => price.commodity));
-    return MARKET_COMMODITIES.map((commodity) => commodity.label).filter((label) => present.has(label));
-  }, [prices]);
+export function MarketPriceExplorer({
+  prices,
+  selectedCommodityId,
+}: {
+  prices: AgriculturalMarketPrice[];
+  selectedCommodityId: string;
+}) {
+  const router = useRouter();
+  const commodityLabel = getMarketCommodity(selectedCommodityId)?.label ?? "";
 
   const [search, setSearch] = useState("");
-  const [commodityFilter, setCommodityFilter] = useState(commodityOptions[0] ?? "all");
   const [stateFilter, setStateFilter] = useState("all");
   const [districtFilter, setDistrictFilter] = useState("all");
   const [gradeFilter, setGradeFilter] = useState("all");
 
   const stateOptions = useMemo(
-    () => Array.from(new Set(prices.map((price) => price.state))).sort(),
+    () => Array.from(new Set(prices.map((price) => price.state))).sort((a, b) => formatStateLabel(a).localeCompare(formatStateLabel(b))),
     [prices],
   );
   const districtOptions = useMemo(() => {
@@ -64,71 +69,68 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
     [prices],
   );
 
+  function handleCommodityChange(id: string) {
+    router.push(`/market-prices?commodity=${id}`, { scroll: false });
+  }
+
   function handleStateChange(value: string) {
     setStateFilter(value);
     setDistrictFilter("all");
   }
 
+  function handleClearFilters() {
+    setSearch("");
+    setStateFilter("all");
+    setDistrictFilter("all");
+    setGradeFilter("all");
+  }
+
+  const hasActiveFilters = search !== "" || stateFilter !== "all" || districtFilter !== "all" || gradeFilter !== "all";
+
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
     return prices.filter((price) => {
-      if (commodityFilter !== "all" && price.commodity !== commodityFilter) return false;
       if (stateFilter !== "all" && price.state !== stateFilter) return false;
       if (districtFilter !== "all" && price.district !== districtFilter) return false;
       if (gradeFilter !== "all" && price.grade !== gradeFilter) return false;
-      if (
-        query &&
-        !price.commodity.toLowerCase().includes(query) &&
-        !price.market.toLowerCase().includes(query) &&
-        !(price.variety ?? "").toLowerCase().includes(query)
-      ) {
+      if (query && !price.market.toLowerCase().includes(query) && !(price.variety ?? "").toLowerCase().includes(query)) {
         return false;
       }
       return true;
     });
-  }, [prices, search, commodityFilter, stateFilter, districtFilter, gradeFilter]);
+  }, [prices, search, stateFilter, districtFilter, gradeFilter]);
 
-  const summaryStats = commodityFilter !== "all" ? getCommodityStats(prices, commodityFilter) : null;
-  const summaryDate = summaryStats ? getLatestPriceDate(prices.filter((p) => p.commodity === commodityFilter)) : null;
+  const summaryStats = getCommodityStats(prices, commodityLabel);
+  const summaryDate = summaryStats ? getLatestPriceDate(prices) : null;
 
   return (
     <div className="flex flex-col gap-4">
       {summaryStats && summaryDate && (
         <CommoditySummaryCard
-          commodity={commodityFilter}
+          commodity={commodityLabel}
           stats={summaryStats}
           dateLabel={formatMandiDate(summaryDate)}
         />
       )}
 
       <div className="flex flex-col gap-2">
-        <div className="relative">
-          <Search
-            className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search commodity, market, variety…"
-            aria-label="Search market prices"
-            className="h-9 pl-8 text-sm"
-          />
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <CommoditySelectorDialog selectedId={selectedCommodityId} onSelect={handleCommodityChange} />
+          <div className="relative flex-1">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search market or variety…"
+              aria-label="Search within this commodity's prices"
+              className="h-9 pl-8 text-sm"
+            />
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <Select value={commodityFilter} onValueChange={(value) => value && setCommodityFilter(value)}>
-            <SelectTrigger className="w-full sm:w-40" aria-label="Filter by commodity">
-              <SelectValue placeholder="Commodity" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All commodities</SelectItem>
-              {commodityOptions.map((commodity) => (
-                <SelectItem key={commodity} value={commodity}>
-                  {commodity}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
           <Select value={stateFilter} onValueChange={(value) => value && handleStateChange(value)}>
             <SelectTrigger className="w-full sm:w-40" aria-label="Filter by state">
               <SelectValue placeholder="State" />
@@ -137,7 +139,7 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
               <SelectItem value="all">All states</SelectItem>
               {stateOptions.map((state) => (
                 <SelectItem key={state} value={state}>
-                  {state}
+                  {formatStateLabel(state)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -173,25 +175,25 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
         </div>
       </div>
 
-      <div>
-        <div className="flex items-baseline justify-between gap-2">
-          <h2 className="text-sm font-semibold text-foreground">Today&apos;s Mandi Prices</h2>
-          <p className="text-xs text-muted-foreground">
-            {filtered.length} of {prices.length} price{prices.length === 1 ? "" : "s"}
-          </p>
-        </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-foreground">Today&apos;s Mandi Prices</h2>
+        <p className="text-xs text-muted-foreground">
+          {filtered.length} of {prices.length} price{prices.length === 1 ? "" : "s"}
+        </p>
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border py-10 text-center text-sm text-muted-foreground">
-          No market prices match.
-        </div>
+        <EmptyFilterState
+          commodityLabel={commodityLabel}
+          stateFilter={stateFilter}
+          onClearFilters={hasActiveFilters ? handleClearFilters : undefined}
+        />
       ) : (
         <>
           {/* Mobile: compact stacked cards — no wide table, per the feature's own "don't overload mobile with too many columns" requirement. */}
           <div className="flex flex-col gap-2 sm:hidden">
             {filtered.map((price, index) => (
-              <MandiPriceCard key={`${price.commodity}-${price.market}-${index}`} price={price} />
+              <MandiPriceCard key={`${price.market}-${index}`} price={price} />
             ))}
           </div>
 
@@ -200,7 +202,6 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-border/80 bg-muted/40 text-left text-xs text-muted-foreground">
-                  <th className="px-3 py-2 font-medium">Commodity</th>
                   <th className="px-3 py-2 font-medium">Variety / Grade</th>
                   <th className="px-3 py-2 font-medium">Market</th>
                   <th className="px-3 py-2 font-medium">State</th>
@@ -213,16 +214,12 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
               </thead>
               <tbody>
                 {filtered.map((price, index) => (
-                  <tr
-                    key={`${price.commodity}-${price.market}-${index}`}
-                    className="border-b border-border/60 last:border-0 even:bg-muted/20"
-                  >
-                    <td className="px-3 py-2 font-medium text-foreground">{price.commodity}</td>
+                  <tr key={`${price.market}-${index}`} className="border-b border-border/60 last:border-0 even:bg-muted/20">
                     <td className="px-3 py-2 text-muted-foreground">
                       {[price.variety, price.grade].filter(Boolean).join(" · ") || "—"}
                     </td>
                     <td className="max-w-48 truncate px-3 py-2 text-muted-foreground">{price.market}</td>
-                    <td className="px-3 py-2 text-muted-foreground">{price.state}</td>
+                    <td className="px-3 py-2 text-muted-foreground">{formatStateLabel(price.state)}</td>
                     <td className="px-3 py-2 text-muted-foreground">{price.district}</td>
                     <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
                       {formatMandiPrice(price.minPrice)}
@@ -247,6 +244,30 @@ export function MarketPriceExplorer({ prices }: { prices: AgriculturalMarketPric
   );
 }
 
+function EmptyFilterState({
+  commodityLabel,
+  stateFilter,
+  onClearFilters,
+}: {
+  commodityLabel: string;
+  stateFilter: string;
+  onClearFilters: (() => void) | undefined;
+}) {
+  const stateSuffix = stateFilter !== "all" ? ` in ${formatStateLabel(stateFilter)}` : "";
+  return (
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border py-10 text-center">
+      <p className="text-sm text-muted-foreground">
+        No {commodityLabel} prices found{stateSuffix} for the selected filters.
+      </p>
+      {onClearFilters && (
+        <Button type="button" variant="outline" size="sm" onClick={onClearFilters}>
+          Clear filters
+        </Button>
+      )}
+    </div>
+  );
+}
+
 function MandiPriceCard({ price }: { price: AgriculturalMarketPrice }) {
   return (
     <div className="flex flex-col gap-1 rounded-xl border border-border/80 bg-card p-3 shadow-sm">
@@ -257,9 +278,8 @@ function MandiPriceCard({ price }: { price: AgriculturalMarketPrice }) {
         </span>
         <span className="shrink-0 text-[11px] text-muted-foreground">{formatMandiDate(price.priceDate)}</span>
       </div>
-      <p className="truncate text-xs font-medium text-foreground">{price.commodity}</p>
       <p className="truncate text-xs text-muted-foreground">
-        {price.market}, {price.district}, {price.state}
+        {price.market}, {price.district}, {formatStateLabel(price.state)}
       </p>
       {(price.variety || price.grade) && (
         <p className="text-[11px] text-muted-foreground">
