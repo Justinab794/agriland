@@ -7,7 +7,6 @@ import {
   ImagePlus,
   IndianRupee,
   Loader2,
-  Package,
   PackageCheck,
   PackagePlus,
   PackageX,
@@ -17,13 +16,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
-import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
 import { SubmitButton } from "@/components/auth/submit-button";
 import { TriStateField, type TriStateValue } from "@/components/listings/tri-state-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,8 +37,15 @@ import {
   initialCreateProductActionState,
   type CreateProductActionState,
 } from "@/lib/products/action-state";
-import { createProductAction } from "@/lib/products/actions";
-import type { ProductAvailability, ProductCategory, ProductPriceUnit } from "@/lib/products/types";
+import { createProductAction, updateProductAction } from "@/lib/products/actions";
+import { formatProductPrice } from "@/lib/products/format";
+import type {
+  ProductAvailability,
+  ProductCategory,
+  ProductImageRecord,
+  ProductPriceUnit,
+  ProductRecord,
+} from "@/lib/products/types";
 import {
   MAX_BRAND_LENGTH,
   MAX_PRODUCT_IMAGES,
@@ -52,6 +56,7 @@ import {
   PRODUCT_AVAILABILITIES,
   PRODUCT_PRICE_UNITS,
 } from "@/lib/products/validation";
+import { ProductSuccessScreen, type ProductSuccessSummary } from "@/components/products/product-success-screen";
 import {
   deleteProductImageObjectFromBrowser,
   uploadProductImageFromBrowser,
@@ -135,28 +140,43 @@ function FormSectionHeader({
 }
 
 /**
- * "List Your Product" (Agri Products & Prices). Mirrors `ListYourLandForm`'s
- * structure/upload flow closely (see that file's own doc comments for the
- * "why" behind the client-side-upload-then-submit pattern, the
- * `formInstance` remount-on-success reset, etc.), condensed to fewer
- * sections per this step's "keep the form practical, not overly long"
- * requirement. Create-only for now — no edit mode, unlike listings.
+ * "List Your Product" / "Edit Product" (Agri Products & Prices). Mirrors
+ * `ListYourLandForm`'s structure/upload flow closely (see that file's own
+ * doc comments for the "why" behind the client-side-upload-then-submit
+ * pattern, the `formInstance` remount-on-success reset, the edit-mode
+ * existing-images bookkeeping, etc.), condensed to fewer sections per this
+ * step's "keep the form practical, not overly long" requirement.
+ *
+ * `mode="edit"` (Part 5) reuses this exact same form rather than
+ * duplicating it — same fields, same validation, same image pipeline —
+ * with `productId`/`initialProduct`/`initialImages` supplied by the edit
+ * route and `updateProductAction` used in place of `createProductAction`.
  *
  * UX revision: product location fields (state/district/village/locality/map
  * pin) were removed entirely — V1 is moving away from location-based
  * product selling. In their place, an optional "Vendor / Store Details"
  * section lets a vendor describe their business once; it's prefilled from
  * `initialVendorProfile` (whatever they've already saved) and is never
- * required to publish a product.
+ * required to publish a product. Editing a product's vendor fields updates
+ * that same profile row — never a second, duplicate one.
  */
 export function ListProductForm({
   vendorId,
   categories,
   initialVendorProfile,
+  mode = "create",
+  productId,
+  initialProduct,
+  initialImages,
 }: {
   vendorId: string;
   categories: ProductCategory[];
   initialVendorProfile?: VendorProfile | null;
+  mode?: "create" | "edit";
+  /** Required when `mode === "edit"` — the product being edited. */
+  productId?: string;
+  initialProduct?: ProductRecord;
+  initialImages?: ProductImageRecord[];
 }) {
   const [formInstance, setFormInstance] = useState(0);
   return (
@@ -165,6 +185,10 @@ export function ListProductForm({
       vendorId={vendorId}
       categories={categories}
       initialVendorProfile={initialVendorProfile}
+      mode={mode}
+      productId={productId}
+      initialProduct={initialProduct}
+      initialImages={initialImages}
       onListAnother={() => setFormInstance((n) => n + 1)}
     />
   );
@@ -174,14 +198,77 @@ function ListProductFormFields({
   vendorId,
   categories,
   initialVendorProfile,
+  mode,
+  productId,
+  initialProduct,
+  initialImages,
   onListAnother,
 }: {
   vendorId: string;
   categories: ProductCategory[];
   initialVendorProfile?: VendorProfile | null;
+  mode: "create" | "edit";
+  productId?: string;
+  initialProduct?: ProductRecord;
+  initialImages?: ProductImageRecord[];
   onListAnother: () => void;
 }) {
+  const isEdit = mode === "edit";
   const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "creating">("idle");
+  const [resultSummary, setResultSummary] = useState<ProductSuccessSummary | null>(null);
+
+  // Edit mode only (Part 7) — the product's images already in Storage/DB.
+  // Declared ahead of the submit handlers below so both can close over them
+  // safely — a hook declared later in this component is still in the
+  // temporal dead zone at the point those handlers are *defined*, even
+  // though they're only ever *called* well after every hook above has
+  // initialized (same reasoning as `list-your-land-form.tsx`'s own
+  // `existingImages`/`removedImageIds`). `removedImageIds` is staged
+  // client-side only; nothing is actually deleted until the form is
+  // submitted (see handleUpdateProduct).
+  const [existingImages, setExistingImages] = useState<ProductImageRecord[]>(initialImages ?? []);
+  const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
+
+  // Declared here (ahead of the submit handlers, same TDZ reasoning as
+  // above) rather than down with the rest of the image-picker UI state,
+  // specifically so `buildResultSummary` below can read `imageItems`
+  // without the React Compiler's linter flagging a forward reference to a
+  // memoized value.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [images, setImages] = useState<File[]>([]);
+  const [imageNotice, setImageNotice] = useState<string | null>(null);
+
+  const imageItems = useMemo(
+    () => images.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })),
+    [images],
+  );
+  useEffect(() => {
+    return () => {
+      imageItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
+    };
+  }, [imageItems]);
+
+  /**
+   * Builds the success-screen product summary (Part 1/8) purely from
+   * values already available client-side at the moment of submission —
+   * the just-submitted `title`/`price`/`priceUnit` from `formData`, the
+   * category name looked up from the already-loaded `categories` prop, and
+   * a cover image from whichever photo will actually end up first (a
+   * surviving existing photo in edit mode, else the first newly-selected
+   * one). Never a re-fetch, never fabricated — exactly what was just sent.
+   */
+  function buildResultSummary(formData: FormData): ProductSuccessSummary {
+    const title = String(formData.get("title") ?? "");
+    const categoryId = String(formData.get("categoryId") ?? "");
+    const price = Number(formData.get("price") ?? 0);
+    const priceUnit = String(formData.get("priceUnit") ?? "per_unit") as ProductPriceUnit;
+    return {
+      title,
+      priceLabel: formatProductPrice({ price, priceUnit }),
+      categoryName: categories.find((category) => category.id === categoryId)?.name ?? null,
+      imageUrl: existingImages[0]?.imageUrl ?? imageItems[0]?.previewUrl ?? null,
+    };
+  }
 
   /**
    * The form's actual `action` — uploads every selected photo directly to
@@ -206,14 +293,14 @@ function ListProductFormFields({
     // list-your-land-form.tsx: each image's Storage path needs a product id
     // before the row exists, and generateUUID() (not crypto.randomUUID()
     // directly) works even on a plain-HTTP LAN origin.
-    const productId = generateUUID();
+    const newProductId = generateUUID();
     const uploaded: { path: string; url: string }[] = [];
 
     if (imageFiles.length > 0) {
       setUploadPhase("uploading");
       for (const [index, file] of imageFiles.entries()) {
         try {
-          const result = await uploadProductImageFromBrowser(vendorId, productId, index, file);
+          const result = await uploadProductImageFromBrowser(vendorId, newProductId, index, file);
           uploaded.push({ path: result.path, url: result.publicUrl });
         } catch (error) {
           console.error("List Your Product: image upload failed", error);
@@ -235,16 +322,82 @@ function ListProductFormFields({
     for (const key of VENDOR_SUBMISSION_KEYS) {
       submission.set(key, String(formData.get(key) ?? ""));
     }
-    submission.set("productId", productId);
+    submission.set("productId", newProductId);
     submission.set("uploadedImages", JSON.stringify(uploaded));
 
     const result = await createProductAction(prevState, submission);
     setUploadPhase("idle");
+    if (result.status === "success" || result.status === "partial") {
+      setResultSummary(buildResultSummary(formData));
+    }
+    return result;
+  }
+
+  /**
+   * Edit mode's counterpart to `handleCreateProduct` above — same
+   * upload-then-submit shape, but against the product's real, existing id
+   * (never a freshly generated one) and with two extra concerns create
+   * never had: how many photos already exist, and which of those the
+   * vendor removed this session.
+   */
+  async function handleUpdateProduct(
+    prevState: CreateProductActionState,
+    formData: FormData,
+  ): Promise<CreateProductActionState> {
+    const imageFiles = formData
+      .getAll("images")
+      .filter((entry): entry is File => entry instanceof File && entry.size > 0);
+
+    if (existingImages.length + imageFiles.length > MAX_PRODUCT_IMAGES) {
+      return { status: "error", message: `You can upload up to ${MAX_PRODUCT_IMAGES} photos.` };
+    }
+
+    const uploaded: { path: string; url: string }[] = [];
+    if (imageFiles.length > 0) {
+      setUploadPhase("uploading");
+      for (const [index, file] of imageFiles.entries()) {
+        try {
+          const result = await uploadProductImageFromBrowser(
+            vendorId,
+            productId as string,
+            existingImages.length + index,
+            file,
+          );
+          uploaded.push({ path: result.path, url: result.publicUrl });
+        } catch (error) {
+          console.error("Edit Product: image upload failed", error);
+          await Promise.all(uploaded.map((image) => deleteProductImageObjectFromBrowser(image.path)));
+          setUploadPhase("idle");
+          return {
+            status: "error",
+            message: "One of your photos failed to upload. Please try again.",
+          };
+        }
+      }
+    }
+
+    setUploadPhase("creating");
+    const submission = new FormData();
+    for (const key of BASIC_SUBMISSION_KEYS) {
+      submission.set(key, String(formData.get(key) ?? ""));
+    }
+    for (const key of VENDOR_SUBMISSION_KEYS) {
+      submission.set(key, String(formData.get(key) ?? ""));
+    }
+    submission.set("productId", productId as string);
+    submission.set("uploadedImages", JSON.stringify(uploaded));
+    submission.set("removedImageIds", JSON.stringify(removedImageIds));
+
+    const result = await updateProductAction(prevState, submission);
+    setUploadPhase("idle");
+    if (result.status === "success" || result.status === "partial") {
+      setResultSummary(buildResultSummary(formData));
+    }
     return result;
   }
 
   const [state, formAction] = useActionState<CreateProductActionState, FormData>(
-    handleCreateProduct,
+    isEdit ? handleUpdateProduct : handleCreateProduct,
     initialCreateProductActionState,
   );
 
@@ -255,11 +408,15 @@ function ListProductFormFields({
     }
   }, [state]);
 
-  const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
-  const [priceUnit, setPriceUnit] = useState<ProductPriceUnit>("per_unit");
-  const [availability, setAvailability] = useState<ProductAvailability>("in_stock");
-  const [isOrganic, setIsOrganic] = useState<TriStateValue>("");
-  const [titleLength, setTitleLength] = useState(0);
+  const [categoryId, setCategoryId] = useState(initialProduct?.categoryId ?? categories[0]?.id ?? "");
+  const [priceUnit, setPriceUnit] = useState<ProductPriceUnit>(initialProduct?.priceUnit ?? "per_unit");
+  const [availability, setAvailability] = useState<ProductAvailability>(
+    initialProduct?.availability ?? "in_stock",
+  );
+  const [isOrganic, setIsOrganic] = useState<TriStateValue>(
+    initialProduct?.isOrganic === true ? "true" : initialProduct?.isOrganic === false ? "false" : "",
+  );
+  const [titleLength, setTitleLength] = useState(initialProduct?.title?.length ?? 0);
 
   // Category bug fix: Base UI's <Select.Value> only resolves a label from
   // items that have actually mounted inside the popup at least once — a
@@ -282,20 +439,6 @@ function ListProductFormFields({
       PRODUCT_PRICE_UNITS.map((unit) => ({ value: unit, label: PRODUCT_PRICE_UNIT_LABEL[unit] })),
     [],
   );
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [images, setImages] = useState<File[]>([]);
-  const [imageNotice, setImageNotice] = useState<string | null>(null);
-
-  const imageItems = useMemo(
-    () => images.map((file) => ({ file, previewUrl: URL.createObjectURL(file) })),
-    [images],
-  );
-  useEffect(() => {
-    return () => {
-      imageItems.forEach((item) => URL.revokeObjectURL(item.previewUrl));
-    };
-  }, [imageItems]);
 
   function syncFileInput(files: File[]) {
     const input = fileInputRef.current;
@@ -320,8 +463,9 @@ function ListProductFormFields({
     }
 
     const combined = [...images, ...accepted];
-    const overflow = combined.length > MAX_PRODUCT_IMAGES;
-    const next = combined.slice(0, MAX_PRODUCT_IMAGES);
+    const roomRemaining = Math.max(0, MAX_PRODUCT_IMAGES - existingImages.length);
+    const overflow = combined.length > roomRemaining;
+    const next = combined.slice(0, roomRemaining);
 
     setImages(next);
     syncFileInput(next);
@@ -341,36 +485,24 @@ function ListProductFormFields({
     setImageNotice(null);
   }
 
+  /** Edit mode only — stages an existing photo's removal client-side; nothing is actually deleted until the form is submitted (see `handleUpdateProduct`). */
+  function handleRemoveExistingImage(imageId: string) {
+    setExistingImages((prev) => prev.filter((image) => image.id !== imageId));
+    setRemovedImageIds((prev) => [...prev, imageId]);
+  }
+
+  const totalImageCount = existingImages.length + images.length;
+
   if (state.status === "success" || state.status === "partial") {
     return (
-      <Card>
-        <CardContent className="flex flex-col items-center gap-4 py-10 text-center">
-          <div
-            className={cn(
-              "flex size-12 items-center justify-center rounded-full",
-              state.status === "success"
-                ? "bg-primary/10 text-primary"
-                : "bg-accent/20 text-accent-foreground",
-            )}
-          >
-            <Package className="size-6" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-semibold text-foreground">
-              {state.status === "success" ? "Product listed" : "Product listed — check your photos"}
-            </h2>
-            <p className="max-w-sm text-sm text-muted-foreground">{state.message}</p>
-          </div>
-          <div className="mt-2 flex w-full max-w-sm flex-col gap-2 sm:flex-row">
-            <Button type="button" className="flex-1" onClick={onListAnother}>
-              List Another Product
-            </Button>
-            <Link href="/products" className={cn(buttonVariants({ variant: "outline" }), "flex-1")}>
-              Back to Marketplace
-            </Link>
-          </div>
-        </CardContent>
-      </Card>
+      <ProductSuccessScreen
+        mode={mode}
+        productId={state.productId}
+        message={state.message}
+        isPartial={state.status === "partial"}
+        summary={resultSummary}
+        onListAnother={onListAnother}
+      />
     );
   }
 
@@ -430,6 +562,7 @@ function ListProductFormFields({
               minLength={MIN_TITLE_LENGTH}
               maxLength={MAX_TITLE_LENGTH}
               placeholder="Hybrid Paddy Seeds (BPT-5204)"
+              defaultValue={initialProduct?.title}
               onChange={(event) => setTitleLength(event.target.value.length)}
               className="h-11 text-base"
             />
@@ -448,6 +581,7 @@ function ListProductFormFields({
                 name="brand"
                 maxLength={MAX_BRAND_LENGTH}
                 placeholder="e.g. IFFCO, Bayer"
+                defaultValue={initialProduct?.brand ?? undefined}
               />
             </div>
             <TriStateField
@@ -468,6 +602,7 @@ function ListProductFormFields({
               maxLength={4000}
               rows={4}
               placeholder="Variety, usage, dosage, pack contents, shelf life…"
+              defaultValue={initialProduct?.description}
             />
           </div>
         </CardContent>
@@ -497,6 +632,7 @@ function ListProductFormFields({
                   step="any"
                   required
                   placeholder="450"
+                  defaultValue={initialProduct?.price ?? undefined}
                 />
                 <Select
                   items={priceUnitItems}
@@ -529,6 +665,7 @@ function ListProductFormFields({
                 name="unitLabel"
                 maxLength={MAX_UNIT_LABEL_LENGTH}
                 placeholder="e.g. 50kg bag, 5L can"
+                defaultValue={initialProduct?.unitLabel ?? undefined}
               />
             </div>
           </div>
@@ -549,6 +686,7 @@ function ListProductFormFields({
               step="any"
               placeholder="e.g. 200"
               className="sm:w-1/2"
+              defaultValue={initialProduct?.quantityAvailable ?? undefined}
             />
           </div>
 
@@ -702,7 +840,7 @@ function ListProductFormFields({
             <h2 className="font-semibold text-foreground">Photos</h2>
             <p className="text-sm text-muted-foreground">
               Up to {MAX_PRODUCT_IMAGES} photos. The first photo is used as the cover image.
-              Optional — you can publish without photos.
+              {isEdit ? " Remove or add photos below." : " Optional — you can publish without photos."}
             </p>
           </div>
 
@@ -731,6 +869,34 @@ function ListProductFormFields({
           )}
 
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
+            {existingImages.map((image, index) => (
+              <div
+                key={image.id}
+                className="group relative aspect-square overflow-hidden rounded-lg bg-muted ring-1 ring-border/80"
+              >
+                <Image
+                  src={image.imageUrl}
+                  alt={`Product photo ${index + 1}`}
+                  fill
+                  sizes="150px"
+                  className="object-cover"
+                />
+                {index === 0 && (
+                  <span className="absolute top-1 left-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                    Cover
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleRemoveExistingImage(image.id)}
+                  aria-label={`Remove photo ${index + 1}`}
+                  className="absolute top-1 right-1 flex size-6 touch-manipulation items-center justify-center rounded-full bg-foreground/70 text-background outline-none transition-colors hover:bg-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+
             {imageItems.map((item, index) => (
               <div
                 key={item.previewUrl}
@@ -744,7 +910,7 @@ function ListProductFormFields({
                   unoptimized
                   className="object-cover"
                 />
-                {index === 0 && (
+                {existingImages.length === 0 && index === 0 && (
                   <span className="absolute top-1 left-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold text-primary-foreground">
                     Cover
                   </span>
@@ -757,7 +923,7 @@ function ListProductFormFields({
                   <button
                     type="button"
                     onClick={() => handleRemoveImage(index)}
-                    aria-label={`Remove photo ${index + 1}`}
+                    aria-label={`Remove photo ${existingImages.length + index + 1}`}
                     className="absolute top-1 right-1 flex size-6 touch-manipulation items-center justify-center rounded-full bg-foreground/70 text-background outline-none transition-colors hover:bg-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
                     <X className="size-3.5" aria-hidden="true" />
@@ -766,7 +932,7 @@ function ListProductFormFields({
               </div>
             ))}
 
-            {images.length < MAX_PRODUCT_IMAGES && (
+            {totalImageCount < MAX_PRODUCT_IMAGES && (
               <button
                 type="button"
                 disabled={uploadPhase !== "idle"}
@@ -780,7 +946,7 @@ function ListProductFormFields({
           </div>
 
           <p className="text-xs text-muted-foreground">
-            {images.length} of {MAX_PRODUCT_IMAGES} photos. JPEG, PNG, or WEBP, up to{" "}
+            {totalImageCount} of {MAX_PRODUCT_IMAGES} photos. JPEG, PNG, or WEBP, up to{" "}
             {MAX_IMAGE_SIZE_BYTES / (1024 * 1024)}MB each.
           </p>
         </CardContent>
@@ -789,9 +955,11 @@ function ListProductFormFields({
       <SubmitButton
         size="lg"
         className="w-full gap-2"
-        pendingText={uploadPhase === "uploading" ? "Uploading photos…" : "Publishing…"}
+        pendingText={
+          uploadPhase === "uploading" ? "Uploading photos…" : isEdit ? "Saving…" : "Publishing…"
+        }
       >
-        Publish Product
+        {isEdit ? "Save Changes" : "Publish Product"}
       </SubmitButton>
     </form>
   );

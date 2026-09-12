@@ -3,6 +3,7 @@ import type {
   ProductCategory,
   ProductImageRecord,
   ProductRecord,
+  ProductUpdateInput,
 } from "@/lib/products/types";
 import { getPublicProfilesByIds } from "@/lib/profiles/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -336,6 +337,98 @@ export async function getProductWithContext(id: string): Promise<ProductWithCont
   if (!product) return null;
   const [withContext] = await attachProductContext([product]);
   return withContext ?? null;
+}
+
+/**
+ * All products owned by a vendor, any status — powers the "Products"
+ * section of `/my-listings` (Part 2). Mirrors `getListingsByOwner`'s own
+ * reasoning exactly: `vendor_id = vendorId` here is a convenience filter,
+ * not the security boundary — the "Vendors can read their own products"
+ * RLS policy (see the foundation migration) independently restricts every
+ * row this can ever return to the caller's own, regardless of status, so a
+ * client can never widen this into another vendor's unpublished products
+ * by supplying a different id. Context (category name, cover image, vendor
+ * display name) is attached the same way the public marketplace query
+ * does — a management card needs the same facts a browsing card does.
+ */
+export async function getProductsByOwner(vendorId: string): Promise<ProductWithContext[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("products")
+    .select()
+    .eq("vendor_id", vendorId)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return attachProductContext(data.map(mapProductRow));
+}
+
+type ProductUpdateRow = Database["public"]["Tables"]["products"]["Update"];
+
+function toProductUpdateRow(input: ProductUpdateInput): ProductUpdateRow {
+  const row: ProductUpdateRow = {};
+  if (input.categoryId !== undefined) row.category_id = input.categoryId;
+  if (input.title !== undefined) row.title = input.title;
+  if (input.description !== undefined) row.description = input.description;
+  if (input.brand !== undefined) row.brand = input.brand;
+  if (input.isOrganic !== undefined) row.is_organic = input.isOrganic;
+  if (input.price !== undefined) row.price = input.price;
+  if (input.priceUnit !== undefined) row.price_unit = input.priceUnit;
+  if (input.unitLabel !== undefined) row.unit_label = input.unitLabel;
+  if (input.quantityAvailable !== undefined) row.quantity_available = input.quantityAvailable;
+  if (input.availability !== undefined) row.availability = input.availability;
+  return row;
+}
+
+/**
+ * Updates a product the caller owns (Part 5 — Edit Product). Mirrors
+ * `updateListing` exactly: RLS (`vendor_id = auth.uid()`) rejects this
+ * outright for anyone else's product, independent of whatever ownership
+ * check the calling action already did. Never receives (and so never
+ * touches) `state`/`district`/`village`/`locality`/`latitude`/`longitude`
+ * or `status` — see `ProductUpdateInput`'s own doc comment.
+ */
+export async function updateProduct(id: string, input: ProductUpdateInput): Promise<ProductRecord> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("products")
+    .update(toProductUpdateRow(input))
+    .eq("id", id)
+    .select()
+    .single();
+  if (error) throw error;
+  return mapProductRow(data);
+}
+
+/** Soft-deletes a product by setting status = 'archived' — mirrors `archiveListing`. Preferred over a hard delete: the row and its images stay intact, just no longer publicly visible (RLS's `status = 'published'` public-read policy stops matching it). */
+export async function archiveProduct(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("products").update({ status: "archived" }).eq("id", id);
+  if (error) throw error;
+}
+
+/** Restores an archived product back to published — mirrors `restoreListing`. */
+export async function restoreProduct(id: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("products").update({ status: "published" }).eq("id", id);
+  if (error) throw error;
+}
+
+/** Removes one `product_images` row (Part 7 — Edit Product Images). RLS requires the caller to own the parent product; does not touch Storage — see `productImagePathFromUrl`/`deleteProductImageObject` for that. */
+export async function deleteProductImage(imageId: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase.from("product_images").delete().eq("id", imageId);
+  if (error) throw error;
+}
+
+/** Sets one `product_images` row's `sort_order` directly — used by `updateProductAction` to renumber the surviving images contiguously (0, 1, 2…) after a removal, so a gap left by a deleted photo never persists. RLS requires the caller to own the parent product. */
+export async function updateProductImageSortOrder(imageId: string, sortOrder: number): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("product_images")
+    .update({ sort_order: sortOrder })
+    .eq("id", imageId);
+  if (error) throw error;
 }
 
 const UNIQUE_VIOLATION = "23505";

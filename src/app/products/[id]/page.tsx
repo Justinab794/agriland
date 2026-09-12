@@ -1,5 +1,6 @@
-import { Leaf, MapPin, Package, PackageCheck, ScaleIcon, Store, Tag } from "lucide-react";
+import { Leaf, ListChecks, MapPin, PackageCheck, PenLine, ScaleIcon, Store, Tag } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
@@ -7,11 +8,13 @@ import { MessageVendorButton } from "@/components/products/message-vendor-button
 import { ProductGallery } from "@/components/products/product-gallery";
 import { SaveProductButton } from "@/components/products/save-product-button";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { formatProductPrice, PRODUCT_AVAILABILITY_LABEL } from "@/lib/products/format";
 import { getProductImages, getProductWithContext } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 import { getVendorProfile } from "@/lib/vendors/queries";
+import { cn } from "@/lib/utils";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -178,13 +181,35 @@ export default async function ProductDetailPage({
               {isVendor && (
                 <Card>
                   <CardContent className="flex flex-col gap-3">
-                    <h2 className="flex items-center gap-2 font-semibold text-foreground">
-                      <Package className="size-4 text-primary" aria-hidden="true" />
-                      Your Product
-                    </h2>
-                    <p className="text-sm text-muted-foreground">
-                      Manage this listing from My Listings.
-                    </p>
+                    <div className="flex items-start gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        <PenLine className="size-4.5" aria-hidden="true" />
+                      </span>
+                      <div className="flex min-w-0 flex-col">
+                        <h2 className="font-semibold text-foreground">Your Product</h2>
+                        <p className="text-xs text-muted-foreground">
+                          {product.status === "published"
+                            ? "You are viewing your published product."
+                            : `Status: ${product.status}.`}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2 border-t border-border/70 pt-3 sm:flex-row">
+                      <Link
+                        href={`/my-listings/products/${product.id}/edit`}
+                        className={cn(buttonVariants({ variant: "default" }), "flex-1 gap-1.5")}
+                      >
+                        <PenLine className="size-4" aria-hidden="true" />
+                        Edit Product
+                      </Link>
+                      <Link
+                        href="/my-listings?tab=products"
+                        className={cn(buttonVariants({ variant: "outline" }), "flex-1 gap-1.5")}
+                      >
+                        <ListChecks className="size-4" aria-hidden="true" />
+                        Manage Products
+                      </Link>
+                    </div>
                   </CardContent>
                 </Card>
               )}

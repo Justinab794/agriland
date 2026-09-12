@@ -72,3 +72,30 @@ export interface UploadedProductImageInput {
   path: string;
   url: string;
 }
+
+/**
+ * Fields an owner can change via `updateProductAction` — mirrors
+ * `ListingUpdateInput`'s shape/reasoning exactly. Deliberately excludes
+ * `state`/`district`/`village`/`locality`/`latitude`/`longitude`: this
+ * marketplace never collects product location (see `createProductAction`'s
+ * own comment on `LOCATION_NOT_SPECIFIED`), so an edit must never be able
+ * to touch those columns either. Also excludes `status` — lifecycle
+ * changes (archive/restore) go through their own dedicated actions, never
+ * this general-purpose field update, same reasoning as `ListingUpdateInput`
+ * excluding it.
+ */
+export type ProductUpdateInput = Partial<
+  Pick<
+    ProductRecord,
+    | "categoryId"
+    | "title"
+    | "description"
+    | "brand"
+    | "isOrganic"
+    | "price"
+    | "priceUnit"
+    | "unitLabel"
+    | "quantityAvailable"
+    | "availability"
+  >
+>;

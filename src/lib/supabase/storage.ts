@@ -102,3 +102,12 @@ export async function deleteProductImageObject(path: string): Promise<void> {
     // not worth failing the user-facing action over.
   }
 }
+
+/** Recovers a Storage object's path from its public URL — same reasoning as `listingImagePathFromUrl`. Used by `updateProductAction` (edit) to actually delete the Storage object behind a `product_images` row the owner removed, never just the database row. */
+export function productImagePathFromUrl(imageUrl: string): string | null {
+  const marker = `/${PRODUCT_IMAGES_BUCKET}/`;
+  const index = imageUrl.indexOf(marker);
+  if (index === -1) return null;
+  const path = imageUrl.slice(index + marker.length);
+  return path || null;
+}

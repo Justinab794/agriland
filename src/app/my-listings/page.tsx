@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
-import { MyListingsEmptyState, MyListingsManager } from "@/components/listings/my-listings-manager";
+import { SellerDashboard } from "@/components/listings/seller-dashboard";
 import { getListingsByOwner } from "@/lib/listings/queries";
+import { getProductsByOwner } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
@@ -21,21 +22,35 @@ export const metadata: Metadata = {
  * remains the actual boundary restricting which rows it can ever return,
  * not the `.eq("owner_id", ownerId)` filter in the query itself.
  *
- * Status tabs only cover `published`/`archived`/`rejected` — the only
- * statuses any real code path in this app ever assigns (see
- * `MyListingsManager`'s own comment) — never `draft`/`pending`, which exist
- * in the type/schema but have no way to ever occur today.
- *
- * No Edit action anywhere on this page: no `/listings/.../edit` route
- * exists yet. That's Phase 4B, not built here.
+ * Part 2 (Agri Products & Prices — Final Seller Management): this is now
+ * the single seller-management destination for BOTH land listings and
+ * agricultural products, not a second disconnected page — `getListingsByOwner`
+ * and `getProductsByOwner` are independent, unrelated queries (different
+ * tables, different RLS policies) so they're fetched in parallel, and
+ * `SellerDashboard` (a client component) owns the Land/Products segmented
+ * view over both already-loaded arrays, exactly mirroring how each
+ * section's own status tabs already filter in memory rather than
+ * refetching. `?tab=products` (from e.g. the product success screen's "Go
+ * to My Products" link, or a product detail page's "Manage Products"
+ * button) opens straight to the Products segment; any other value — or no
+ * `tab` at all — keeps the original Land-first default so every existing
+ * link to `/my-listings` behaves exactly as before.
  */
-export default async function MyListingsPage() {
+export default async function MyListingsPage({
+  searchParams,
+}: PageProps<"/my-listings">) {
   const user = await getAuthUser();
   if (!user) {
     redirect("/login?redirectTo=%2Fmy-listings");
   }
 
-  const myListings = await getListingsByOwner(user.id);
+  const rawSearchParams = await searchParams;
+  const initialSection = rawSearchParams.tab === "products" ? "products" : "land";
+
+  const [myListings, myProducts] = await Promise.all([
+    getListingsByOwner(user.id),
+    getProductsByOwner(user.id),
+  ]);
 
   return (
     <>
@@ -46,15 +61,15 @@ export default async function MyListingsPage() {
               My Listings
             </h1>
             <p className="mt-1 text-muted-foreground">
-              Manage the land you&apos;ve listed on AgriLand.
+              Manage the land and agricultural products you&apos;ve listed on AgriLand.
             </p>
           </div>
 
-          {myListings.length === 0 ? (
-            <MyListingsEmptyState />
-          ) : (
-            <MyListingsManager listings={myListings} />
-          )}
+          <SellerDashboard
+            listings={myListings}
+            products={myProducts}
+            initialSection={initialSection}
+          />
         </Container>
       </main>
     </>
