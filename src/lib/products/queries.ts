@@ -159,6 +159,27 @@ export async function addProductImage(
   return mapProductImageRow(data);
 }
 
+/**
+ * True if `productId` already has a `product_images` row for this exact
+ * `imageUrl`. `imageUrl` embeds a per-upload random UUID (see
+ * `uploadProductImageFromBrowser`), so it's a safe, collision-free
+ * dedupe key — used by `createProductAction`'s insert-retry to tell a
+ * genuinely-failed insert apart from one that actually committed but
+ * returned an ambiguous/network error, so a retry can never create a
+ * second row for the same photo.
+ */
+export async function productImageExistsForUrl(productId: string, imageUrl: string): Promise<boolean> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("product_images")
+    .select("id")
+    .eq("product_id", productId)
+    .eq("image_url", imageUrl)
+    .maybeSingle();
+  if (error) throw error;
+  return data !== null;
+}
+
 /** A single product by id. RLS means a caller only ever gets it back if it's published, or they're the vendor. */
 export async function getProductById(id: string): Promise<ProductRecord | null> {
   const supabase = await createClient();
@@ -212,35 +233,59 @@ export interface ProductWithContext extends ProductRecord {
 
 /**
  * Attaches category name, cover image, and vendor display name to a batch
- * of products — exactly three additional queries regardless of how many
+ * of products — at most three additional queries regardless of how many
  * products, never one request per card (same batching pattern as
  * `searchPublishedListings`/`getUserConversations`).
+ *
+ * `knownCategories`, when given, is used to resolve category names for
+ * free — the caller (`/products`) already loaded the full active-category
+ * list to render its own filter chips, so re-querying `product_categories`
+ * for the same ids on every single product search would be a pure
+ * duplicate round trip. Falls back to a lookup query when a product
+ * references a category not present in that list (e.g. one deactivated
+ * since), so nothing ever silently loses its category name.
  */
-async function attachProductContext(products: ProductRecord[]): Promise<ProductWithContext[]> {
+async function attachProductContext(
+  products: ProductRecord[],
+  knownCategories?: ProductCategory[],
+): Promise<ProductWithContext[]> {
   if (products.length === 0) return [];
 
   const supabase = await createClient();
   const productIds = products.map((product) => product.id);
-  const categoryIds = Array.from(new Set(products.map((product) => product.categoryId)));
   const vendorIds = Array.from(new Set(products.map((product) => product.vendorId)));
 
-  const [imagesResult, categoriesResult, vendorNameById] = await Promise.all([
+  const categoryNameById = new Map<string, string>();
+  if (knownCategories) {
+    for (const category of knownCategories) categoryNameById.set(category.id, category.name);
+  }
+  const missingCategoryIds = Array.from(
+    new Set(
+      products
+        .map((product) => product.categoryId)
+        .filter((categoryId) => !categoryNameById.has(categoryId)),
+    ),
+  );
+
+  const [imagesResult, missingCategoriesResult, vendorNameById] = await Promise.all([
     supabase
       .from("product_images")
       .select("product_id, image_url, sort_order")
       .in("product_id", productIds)
       .order("sort_order", { ascending: true }),
-    supabase.from("product_categories").select("id, name").in("id", categoryIds),
+    missingCategoryIds.length > 0
+      ? supabase.from("product_categories").select("id, name").in("id", missingCategoryIds)
+      : Promise.resolve({ data: [], error: null }),
     getVendorDisplayNamesByIds(vendorIds),
   ]);
   if (imagesResult.error) throw imagesResult.error;
-  if (categoriesResult.error) throw categoriesResult.error;
+  if (missingCategoriesResult.error) throw missingCategoriesResult.error;
 
   const coverByProductId = new Map<string, string>();
   for (const row of imagesResult.data) {
     if (!coverByProductId.has(row.product_id)) coverByProductId.set(row.product_id, row.image_url);
   }
-  const categoryNameById = new Map(categoriesResult.data.map((row) => [row.id, row.name]));
+  for (const row of missingCategoriesResult.data) categoryNameById.set(row.id, row.name);
 
   return products.map((product) => ({
     ...product,
@@ -267,6 +312,8 @@ function escapeIlikeTerm(term: string): string {
  */
 export async function searchPublishedProducts(
   filters: ProductSearchFilters = {},
+  /** Already-loaded active categories, if the caller has them — see `attachProductContext`'s own doc comment. */
+  knownCategories?: ProductCategory[],
 ): Promise<ProductWithContext[]> {
   const supabase = await createClient();
   let query = supabase.from("products").select().eq("status", "published");
@@ -280,7 +327,7 @@ export async function searchPublishedProducts(
   const { data, error } = await query.order("created_at", { ascending: false });
   if (error) throw error;
 
-  return attachProductContext(data.map(mapProductRow));
+  return attachProductContext(data.map(mapProductRow), knownCategories);
 }
 
 /** Single-product counterpart to `searchPublishedProducts` — same context attached, for the product detail page. */

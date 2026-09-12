@@ -2,7 +2,12 @@
 
 import { isUserSuspended } from "@/lib/admin/queries";
 import type { CreateProductActionState } from "@/lib/products/action-state";
-import { addProductImage, createProduct, isActiveProductCategory } from "@/lib/products/queries";
+import {
+  addProductImage,
+  createProduct,
+  isActiveProductCategory,
+  productImageExistsForUrl,
+} from "@/lib/products/queries";
 import type { ProductAvailability, ProductPriceUnit, UploadedProductImageInput } from "@/lib/products/types";
 import {
   isValidBrand,
@@ -379,12 +384,54 @@ export async function createProductAction(
   let uploadedCount = 0;
   let failedCount = 0;
 
-  for (const [index, image] of uploadedImages.entries()) {
-    try {
-      await addProductImage(product.id, image.url, index);
+  // `sortOrder` is assigned from `uploadedCount` (how many have actually
+  // landed in `product_images` so far), never from the image's original
+  // position in `uploadedImages`. Root-cause fix for a real bug found live:
+  // if an earlier image's insert fails (e.g. a transient DB/network error —
+  // the Storage upload itself, done client-side before this action runs,
+  // already succeeded for every entry in `uploadedImages`) and the loop
+  // simply used its original index, the surviving images could start at
+  // sort_order 1 (or higher) instead of 0 — silently breaking the "first
+  // image is the cover" contract that the query layer
+  // (`getProductImages`/`attachProductContext`) and every gallery both rely
+  // on. Renumbering from the running count of successes guarantees the
+  // first image that actually made it into the database is always
+  // sort_order 0, regardless of any earlier partial failure. A single
+  // retry is attempted per image before giving up on it — cheap insurance
+  // against exactly the kind of one-off transient failure that produced
+  // this bug, without masking a genuine, persistent failure.
+  //
+  // `addProductImage` is a plain insert with no unique constraint on
+  // `(product_id, image_url)`, so a naive retry would risk inserting the
+  // same photo twice if the *first* attempt actually committed server-side
+  // but the client only ever saw an ambiguous/network error (never the
+  // success response) — a real gap, not a hypothetical one, since a
+  // Supabase insert isn't automatically idempotent. Before retrying, check
+  // whether a row for this exact `image_url` already exists — it embeds a
+  // per-upload random UUID (see `uploadProductImageFromBrowser`), so it's a
+  // safe, collision-free key — and only actually insert again if it's
+  // genuinely absent.
+  for (const image of uploadedImages) {
+    let inserted = false;
+    for (let attempt = 0; attempt < 2 && !inserted; attempt++) {
+      try {
+        if (attempt > 0 && (await productImageExistsForUrl(product.id, image.url))) {
+          inserted = true;
+          break;
+        }
+        await addProductImage(product.id, image.url, uploadedCount);
+        inserted = true;
+      } catch (error) {
+        if (attempt === 0) {
+          console.warn("createProductAction: product_images insert failed, retrying", error);
+        } else {
+          console.error("createProductAction: product_images insert failed", error);
+        }
+      }
+    }
+    if (inserted) {
       uploadedCount++;
-    } catch (error) {
-      console.error("createProductAction: product_images insert failed", error);
+    } else {
       await deleteProductImageObject(image.path);
       failedCount++;
     }

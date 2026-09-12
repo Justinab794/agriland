@@ -29,8 +29,14 @@ export function ProductGrid({
         {products.map((product, index) => (
           <div
             key={product.id}
-            className="min-w-0 fill-mode-both animate-in fade-in slide-in-from-bottom-2 duration-500"
-            style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
+            // Short, barely-staggered fade — this remounts on every category/
+            // search change (a new Suspense cycle, see `/products/page.tsx`),
+            // so a long entrance animation here directly adds to how sluggish
+            // switching categories *feels*, independent of how fast the data
+            // actually loaded. Capped stagger + short duration keeps the
+            // "content just appeared" cue without it becoming its own delay.
+            className="min-w-0 fill-mode-both animate-in fade-in duration-200"
+            style={{ animationDelay: `${Math.min(index, 8) * 20}ms` }}
           >
             <ProductCard product={product} isAuthenticated={isAuthenticated} />
           </div>

@@ -6,6 +6,7 @@ import {
   CalendarClock,
   ImagePlus,
   IndianRupee,
+  Loader2,
   Package,
   PackageCheck,
   PackagePlus,
@@ -592,8 +593,12 @@ function ListProductFormFields({
         <CardContent className="flex flex-col gap-5">
           <FormSectionHeader
             icon={Store}
-            title="Vendor / Store Details"
-            description="Optional — helps buyers trust and reach you. Never required to publish."
+            title="Your Store"
+            description={
+              initialVendorProfile
+                ? "Saved to your vendor profile and reused for every product you list — edit anytime."
+                : "Optional — helps buyers trust and reach you. Saved to your vendor profile and reused next time, so you won't need to retype it."
+            }
           />
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -718,6 +723,13 @@ function ListProductFormFields({
             </Alert>
           )}
 
+          {uploadPhase === "uploading" && (
+            <div className="flex items-center gap-2 rounded-lg bg-primary/5 px-3 py-2 text-sm text-primary">
+              <Loader2 className="size-4 shrink-0 animate-spin" aria-hidden="true" />
+              Uploading your photos…
+            </div>
+          )}
+
           <div className="grid grid-cols-3 gap-3 sm:grid-cols-4">
             {imageItems.map((item, index) => (
               <div
@@ -737,22 +749,29 @@ function ListProductFormFields({
                     Cover
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => handleRemoveImage(index)}
-                  aria-label={`Remove photo ${index + 1}`}
-                  className="absolute top-1 right-1 flex size-6 touch-manipulation items-center justify-center rounded-full bg-foreground/70 text-background outline-none transition-colors hover:bg-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-                >
-                  <X className="size-3.5" aria-hidden="true" />
-                </button>
+                {uploadPhase === "uploading" ? (
+                  <div className="absolute inset-0 flex items-center justify-center bg-foreground/40">
+                    <Loader2 className="size-5 animate-spin text-background" aria-hidden="true" />
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveImage(index)}
+                    aria-label={`Remove photo ${index + 1}`}
+                    className="absolute top-1 right-1 flex size-6 touch-manipulation items-center justify-center rounded-full bg-foreground/70 text-background outline-none transition-colors hover:bg-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                )}
               </div>
             ))}
 
             {images.length < MAX_PRODUCT_IMAGES && (
               <button
                 type="button"
+                disabled={uploadPhase !== "idle"}
                 onClick={() => fileInputRef.current?.click()}
-                className="flex aspect-square touch-manipulation flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+                className="flex aspect-square touch-manipulation flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed border-border text-muted-foreground outline-none transition-colors hover:border-primary/50 hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50"
               >
                 <ImagePlus className="size-5" aria-hidden="true" />
                 <span className="text-xs font-medium">Add Photos</span>
