@@ -28,48 +28,36 @@ const VALUES = [
 
 function ValueCard({ icon: Icon, title, description }: (typeof VALUES)[number]) {
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-4 shadow-sm">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="size-4.5" aria-hidden="true" />
+    <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-3 shadow-sm sm:gap-2.5 sm:p-4">
+      <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:size-9">
+        <Icon className="size-4 sm:size-4.5" aria-hidden="true" />
       </span>
-      <h3 className="text-sm font-medium text-foreground">{title}</h3>
-      <p className="text-sm text-muted-foreground">{description}</p>
+      <h3 className="text-sm font-semibold text-foreground sm:font-medium">{title}</h3>
+      <p className="line-clamp-3 text-xs text-muted-foreground sm:line-clamp-none sm:text-sm">
+        {description}
+      </p>
     </div>
   );
 }
 
 /**
- * Homepage "Why AgriLand" section. Below `sm`, this is a horizontally
- * swipeable card rail rather than four large stacked cards — the previous
- * layout made the homepage very tall on mobile for four short value
- * propositions. Same `-mx-4 px-4` edge-to-edge bleed + hidden-scrollbar
- * technique already used by `ProductCategoryFilter`'s chip row, and the
- * same "peek the next card" affordance via `snap-start` cards narrower than
- * the viewport rather than a full-bleed single card. At `sm` and up this
- * reverts to a plain, non-scrolling grid (unchanged from before). The two
- * layouts render the same four cards via the same `ValueCard`, just
- * arranged differently — content/copy is untouched.
+ * Homepage "Why AgriLand" section — a plain, always-in-place responsive
+ * grid: 2 columns on mobile, 2 on `sm`, 4 from `lg` up. No horizontal
+ * scroll/rail (an earlier revision tried a swipeable card rail; that made
+ * the first card sit flush against the viewport edge and clipped the
+ * second on real devices, so it's been removed entirely in favor of this
+ * simpler grid, which inherits the page's normal `Container` padding like
+ * every other section instead of any edge-to-edge bleed). All four cards
+ * are visible at once with no scrolling of any kind within the section —
+ * only the description clamps to 3 lines on narrow columns so a longer
+ * value prop can't blow out a card's height. Content/copy is untouched.
  */
 export function WhyAgriLand() {
   return (
-    <>
-      <div
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden"
-        role="list"
-        aria-label="Why AgriLand"
-      >
-        {VALUES.map((value) => (
-          <div key={value.title} role="listitem" className="w-[232px] shrink-0 snap-start">
-            <ValueCard {...value} />
-          </div>
-        ))}
-      </div>
-
-      <div className="hidden gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-4">
-        {VALUES.map((value) => (
-          <ValueCard key={value.title} {...value} />
-        ))}
-      </div>
-    </>
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {VALUES.map((value) => (
+        <ValueCard key={value.title} {...value} />
+      ))}
+    </div>
   );
 }
