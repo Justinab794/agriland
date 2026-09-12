@@ -26,21 +26,50 @@ const VALUES = [
   },
 ];
 
+function ValueCard({ icon: Icon, title, description }: (typeof VALUES)[number]) {
+  return (
+    <div className="flex flex-col gap-2.5 rounded-xl border border-border/80 bg-card p-4 shadow-sm">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <Icon className="size-4.5" aria-hidden="true" />
+      </span>
+      <h3 className="text-sm font-medium text-foreground">{title}</h3>
+      <p className="text-sm text-muted-foreground">{description}</p>
+    </div>
+  );
+}
+
+/**
+ * Homepage "Why AgriLand" section. Below `sm`, this is a horizontally
+ * swipeable card rail rather than four large stacked cards — the previous
+ * layout made the homepage very tall on mobile for four short value
+ * propositions. Same `-mx-4 px-4` edge-to-edge bleed + hidden-scrollbar
+ * technique already used by `ProductCategoryFilter`'s chip row, and the
+ * same "peek the next card" affordance via `snap-start` cards narrower than
+ * the viewport rather than a full-bleed single card. At `sm` and up this
+ * reverts to a plain, non-scrolling grid (unchanged from before). The two
+ * layouts render the same four cards via the same `ValueCard`, just
+ * arranged differently — content/copy is untouched.
+ */
 export function WhyAgriLand() {
   return (
-    <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-      {VALUES.map(({ icon: Icon, title, description }) => (
-        <div
-          key={title}
-          className="flex flex-col gap-3 rounded-xl border border-border/80 bg-card p-5"
-        >
-          <span className="flex size-10 items-center justify-center rounded-lg bg-primary/10 text-primary">
-            <Icon className="size-5" aria-hidden="true" />
-          </span>
-          <h3 className="font-medium text-foreground">{title}</h3>
-          <p className="text-sm text-muted-foreground">{description}</p>
-        </div>
-      ))}
-    </div>
+    <>
+      <div
+        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:hidden [&::-webkit-scrollbar]:hidden"
+        role="list"
+        aria-label="Why AgriLand"
+      >
+        {VALUES.map((value) => (
+          <div key={value.title} role="listitem" className="w-[232px] shrink-0 snap-start">
+            <ValueCard {...value} />
+          </div>
+        ))}
+      </div>
+
+      <div className="hidden gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-4">
+        {VALUES.map((value) => (
+          <ValueCard key={value.title} {...value} />
+        ))}
+      </div>
+    </>
   );
 }
