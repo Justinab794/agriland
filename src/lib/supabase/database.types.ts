@@ -1,7 +1,11 @@
 /**
  * Hand-written mirror of the schema across every migration in
  * `supabase/migrations/`, most recently
- * `20260830000000_add_vendor_store_fields.sql`.
+ * `20260912000000_create_equipment_services_foundation.sql` — that
+ * migration has NOT been applied to the live project yet (see its own
+ * header comment); this file is kept ahead of the live schema so the
+ * application code type-checks against the schema the migration will
+ * create once it's run manually in the Supabase SQL Editor.
  *
  * Normally this file would be generated with
  * `supabase gen types typescript --linked` once the project is linked via
@@ -476,6 +480,171 @@ export type Database = {
           created_at?: string;
         };
       };
+      equipment_service_categories: {
+        Relationships: [];
+        Row: {
+          id: string;
+          listing_type: "equipment" | "service";
+          slug: string;
+          name: string;
+          sort_order: number;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          listing_type: "equipment" | "service";
+          slug: string;
+          name: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          listing_type?: "equipment" | "service";
+          slug?: string;
+          name?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      equipment_services: {
+        Relationships: [];
+        Row: {
+          id: string;
+          owner_id: string;
+          category_id: string;
+          listing_type: "equipment" | "service";
+          title: string;
+          description: string;
+          brand: string | null;
+          model: string | null;
+          year: number | null;
+          condition: "new" | "used" | "refurbished" | null;
+          pricing_type:
+            | "fixed"
+            | "per_hour"
+            | "per_day"
+            | "per_acre"
+            | "per_trip"
+            | "per_unit"
+            | "negotiable"
+            | "contact_for_price";
+          price_amount: number | null;
+          unit_label: string | null;
+          location_note: string | null;
+          status: "draft" | "pending" | "published" | "rejected" | "archived";
+          featured_until: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          category_id: string;
+          listing_type: "equipment" | "service";
+          title: string;
+          description: string;
+          brand?: string | null;
+          model?: string | null;
+          year?: number | null;
+          condition?: "new" | "used" | "refurbished" | null;
+          pricing_type:
+            | "fixed"
+            | "per_hour"
+            | "per_day"
+            | "per_acre"
+            | "per_trip"
+            | "per_unit"
+            | "negotiable"
+            | "contact_for_price";
+          price_amount?: number | null;
+          unit_label?: string | null;
+          location_note?: string | null;
+          status?: "draft" | "pending" | "published" | "rejected" | "archived";
+          featured_until?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          owner_id?: string;
+          category_id?: string;
+          listing_type?: "equipment" | "service";
+          title?: string;
+          description?: string;
+          brand?: string | null;
+          model?: string | null;
+          year?: number | null;
+          condition?: "new" | "used" | "refurbished" | null;
+          pricing_type?:
+            | "fixed"
+            | "per_hour"
+            | "per_day"
+            | "per_acre"
+            | "per_trip"
+            | "per_unit"
+            | "negotiable"
+            | "contact_for_price";
+          price_amount?: number | null;
+          unit_label?: string | null;
+          location_note?: string | null;
+          status?: "draft" | "pending" | "published" | "rejected" | "archived";
+          featured_until?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      equipment_service_images: {
+        Relationships: [];
+        Row: {
+          id: string;
+          listing_id: string;
+          image_url: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          listing_id: string;
+          image_url: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          listing_id?: string;
+          image_url?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+      };
+      saved_equipment_services: {
+        Relationships: [];
+        Row: {
+          id: string;
+          user_id: string;
+          listing_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          listing_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          listing_id?: string;
+          created_at?: string;
+        };
+      };
       conversations: {
         Relationships: [];
         Row: {
@@ -514,6 +683,7 @@ export type Database = {
           read_at: string | null;
           listing_id: string | null;
           product_id: string | null;
+          equipment_service_id: string | null;
         };
         Insert: {
           id?: string;
@@ -524,6 +694,7 @@ export type Database = {
           read_at?: string | null;
           listing_id?: string | null;
           product_id?: string | null;
+          equipment_service_id?: string | null;
         };
         Update: {
           id?: string;
@@ -534,6 +705,7 @@ export type Database = {
           read_at?: string | null;
           listing_id?: string | null;
           product_id?: string | null;
+          equipment_service_id?: string | null;
         };
       };
     };

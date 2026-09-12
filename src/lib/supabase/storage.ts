@@ -111,3 +111,34 @@ export function productImagePathFromUrl(imageUrl: string): string | null {
   const path = imageUrl.slice(index + marker.length);
   return path || null;
 }
+
+/**
+ * Server-side helper for the `equipment-service-images` Storage bucket (see
+ * supabase/migrations/20260912000000_create_equipment_services_foundation.sql) —
+ * same shape as the `product-images` helpers above: uploads happen
+ * client-side (see storage-client.ts), this file only ever needs to delete
+ * objects server-side, for orphan cleanup after an equipment/service
+ * listing or `equipment_service_images` write fails partway through (see
+ * `src/lib/equipment-services/actions.ts`).
+ */
+const EQUIPMENT_SERVICE_IMAGES_BUCKET = "equipment-service-images";
+
+/** Best-effort cleanup — same reasoning as `deleteProductImageObject`. */
+export async function deleteEquipmentServiceImageObject(path: string): Promise<void> {
+  try {
+    const supabase = await createClient();
+    await supabase.storage.from(EQUIPMENT_SERVICE_IMAGES_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}
+
+/** Recovers a Storage object's path from its public URL — same reasoning as `productImagePathFromUrl`. */
+export function equipmentServiceImagePathFromUrl(imageUrl: string): string | null {
+  const marker = `/${EQUIPMENT_SERVICE_IMAGES_BUCKET}/`;
+  const index = imageUrl.indexOf(marker);
+  if (index === -1) return null;
+  const path = imageUrl.slice(index + marker.length);
+  return path || null;
+}

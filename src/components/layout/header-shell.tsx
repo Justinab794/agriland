@@ -12,6 +12,7 @@ import {
   ShieldCheck,
   Sprout,
   Store,
+  Wrench,
   X,
 } from "lucide-react";
 import Link from "next/link";
@@ -42,6 +43,7 @@ const NAV_LINKS = [
   { label: "Rent Land", href: "/listings?dealType=rent" },
   { label: "Lease Land", href: "/listings?dealType=lease" },
   { label: "Agricultural Products", href: "/products" },
+  { label: "Equipment & Services", href: "/equipment-services" },
 ];
 
 const DESKTOP_NAV_LINK_CLASS =
@@ -304,6 +306,19 @@ export function HeaderShell({
               >
                 <Package className="size-4 shrink-0" aria-hidden="true" />
                 Agricultural Products
+              </Link>
+              <Link
+                href="/equipment-services"
+                onClick={() => setMenuOpen(false)}
+                aria-current={isActivePath("/equipment-services") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/equipment-services") && activeNavClass,
+                )}
+              >
+                <Wrench className="size-4 shrink-0" aria-hidden="true" />
+                Equipment & Services
               </Link>
               <button
                 type="button"

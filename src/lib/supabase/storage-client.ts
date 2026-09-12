@@ -175,3 +175,48 @@ export async function deleteProductImageObjectFromBrowser(path: string): Promise
     // not worth failing the user-facing action over.
   }
 }
+
+/**
+ * Browser-side counterpart for the `equipment-service-images` Storage
+ * bucket (see
+ * supabase/migrations/20260912000000_create_equipment_services_foundation.sql) —
+ * same client-side-upload reasoning and path convention as
+ * `uploadProductImageFromBrowser` above (`{ownerId}/{listingId}/{index}-{random}.{ext}`).
+ */
+const EQUIPMENT_SERVICE_IMAGES_BUCKET = "equipment-service-images";
+
+export interface UploadedEquipmentServiceImage {
+  path: string;
+  publicUrl: string;
+}
+
+/** Uploads one equipment/service image to `{ownerId}/{listingId}/{index}-{random}.{ext}` — same path convention as `uploadProductImageFromBrowser`. */
+export async function uploadEquipmentServiceImageFromBrowser(
+  ownerId: string,
+  listingId: string,
+  index: number,
+  file: File,
+): Promise<UploadedEquipmentServiceImage> {
+  const supabase = createClient();
+  const path = `${ownerId}/${listingId}/${index}-${generateUUID()}.${safeExtension(file.name)}`;
+
+  const { error } = await supabase.storage
+    .from(EQUIPMENT_SERVICE_IMAGES_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(EQUIPMENT_SERVICE_IMAGES_BUCKET).getPublicUrl(path);
+  return { path, publicUrl: data.publicUrl };
+}
+
+/** Best-effort cleanup — same reasoning as `deleteProductImageObjectFromBrowser`. */
+export async function deleteEquipmentServiceImageObjectFromBrowser(path: string): Promise<void> {
+  try {
+    const supabase = createClient();
+    await supabase.storage.from(EQUIPMENT_SERVICE_IMAGES_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}

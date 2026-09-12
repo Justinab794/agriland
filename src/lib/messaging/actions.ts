@@ -16,6 +16,7 @@ import {
   markMessagesRead,
   touchConversationLastMessageAt,
 } from "@/lib/messaging/queries";
+import { getEquipmentServiceById } from "@/lib/equipment-services/queries";
 import { getListingById } from "@/lib/listings/queries";
 import { getProductById } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
@@ -130,6 +131,53 @@ export async function getOrCreateConversationForProduct(
     return { ok: true, conversation };
   } catch (error) {
     console.error("getOrCreateConversationForProduct failed", error);
+    return { ok: false, message: "Something went wrong starting this conversation. Please try again." };
+  }
+}
+
+/**
+ * Equipment & Services analogue of `getOrCreateConversationForProduct`
+ * above — same shape exactly, resolving the owner from a real
+ * `equipment_services` row instead of a `products` row. Reuses the
+ * identical, listing-agnostic `findConversationBetweenUsers`/
+ * `createConversation` helpers, so a buyer who already has a conversation
+ * with this owner (started from a different equipment listing, a service,
+ * a product, or even a land listing) lands in that same thread — the one
+ * conversation-per-participant-pair behavior this messaging system was
+ * redesigned for. Deliberately does not send a message itself, same
+ * reasoning as the product/listing versions, and does not yet tag the
+ * resulting thread or any message sent into it with
+ * `equipment_service_id` — same scope limit as `getOrCreateConversationForProduct`.
+ */
+export async function getOrCreateConversationForEquipmentService(
+  listingId: string,
+): Promise<GetOrCreateConversationResult> {
+  const user = await getAuthUser();
+  if (!user) {
+    return { ok: false, message: "You must be signed in to message an owner." };
+  }
+
+  const listing = await getEquipmentServiceById(listingId);
+  if (!listing) {
+    return { ok: false, message: "Listing not found." };
+  }
+  if (listing.ownerId === user.id) {
+    return { ok: false, message: "You can't message yourself about your own listing." };
+  }
+
+  const existing = await findConversationBetweenUsers(user.id, listing.ownerId);
+  if (existing) {
+    return { ok: true, conversation: existing };
+  }
+
+  try {
+    const conversation = await createConversation({
+      buyerId: user.id,
+      ownerId: listing.ownerId,
+    });
+    return { ok: true, conversation };
+  } catch (error) {
+    console.error("getOrCreateConversationForEquipmentService failed", error);
     return { ok: false, message: "Something went wrong starting this conversation. Please try again." };
   }
 }

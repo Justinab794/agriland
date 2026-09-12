@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
 import { SellerDashboard } from "@/components/listings/seller-dashboard";
+import { getEquipmentServicesByOwner } from "@/lib/equipment-services/queries";
 import { getListingsByOwner } from "@/lib/listings/queries";
 import { getProductsByOwner } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
@@ -22,17 +23,17 @@ export const metadata: Metadata = {
  * remains the actual boundary restricting which rows it can ever return,
  * not the `.eq("owner_id", ownerId)` filter in the query itself.
  *
- * Part 2 (Agri Products & Prices — Final Seller Management): this is now
- * the single seller-management destination for BOTH land listings and
- * agricultural products, not a second disconnected page — `getListingsByOwner`
- * and `getProductsByOwner` are independent, unrelated queries (different
- * tables, different RLS policies) so they're fetched in parallel, and
- * `SellerDashboard` (a client component) owns the Land/Products segmented
- * view over both already-loaded arrays, exactly mirroring how each
- * section's own status tabs already filter in memory rather than
- * refetching. `?tab=products` (from e.g. the product success screen's "Go
- * to My Products" link, or a product detail page's "Manage Products"
- * button) opens straight to the Products segment; any other value — or no
+ * This is now the single seller-management destination for land listings,
+ * agricultural products, AND equipment/service listings — never a separate
+ * disconnected page per category. `getListingsByOwner`, `getProductsByOwner`,
+ * and `getEquipmentServicesByOwner` are independent, unrelated queries
+ * (different tables, different RLS policies) so they're fetched in
+ * parallel, and `SellerDashboard` (a client component) owns the three-way
+ * segmented view over all three already-loaded arrays, exactly mirroring
+ * how each section's own status tabs already filter in memory rather than
+ * refetching. `?tab=products`/`?tab=equipment-services` (from e.g. a
+ * success screen's "Go to My Products/Listings" link, or a detail page's
+ * "Manage" button) opens straight to that segment; any other value — or no
  * `tab` at all — keeps the original Land-first default so every existing
  * link to `/my-listings` behaves exactly as before.
  */
@@ -45,11 +46,17 @@ export default async function MyListingsPage({
   }
 
   const rawSearchParams = await searchParams;
-  const initialSection = rawSearchParams.tab === "products" ? "products" : "land";
+  const initialSection =
+    rawSearchParams.tab === "products"
+      ? "products"
+      : rawSearchParams.tab === "equipment-services"
+        ? "equipment-services"
+        : "land";
 
-  const [myListings, myProducts] = await Promise.all([
+  const [myListings, myProducts, myEquipmentServices] = await Promise.all([
     getListingsByOwner(user.id),
     getProductsByOwner(user.id),
+    getEquipmentServicesByOwner(user.id),
   ]);
 
   return (
@@ -61,13 +68,15 @@ export default async function MyListingsPage({
               My Listings
             </h1>
             <p className="mt-1 text-muted-foreground">
-              Manage the land and agricultural products you&apos;ve listed on AgriLand.
+              Manage the land, agricultural products, and equipment/services you&apos;ve listed on
+              AgriLand.
             </p>
           </div>
 
           <SellerDashboard
             listings={myListings}
             products={myProducts}
+            equipmentServices={myEquipmentServices}
             initialSection={initialSection}
           />
         </Container>

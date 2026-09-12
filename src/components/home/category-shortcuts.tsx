@@ -13,18 +13,20 @@ interface CategoryShortcut {
 }
 
 /**
- * Homepage category shortcuts. "Agricultural Land" and "Agricultural
- * Products" are real functionality (link straight to `/listings`/`/products`
- * respectively, and get the primary green treatment as active categories)
- * — the other two have no backing feature anywhere in the app yet, so they
- * render as honest "Coming soon" placeholders (a toast on tap) rather than
- * dead links or fabricated pages.
+ * Homepage category shortcuts. "Agricultural Land", "Agricultural
+ * Products", and "Equipment & Services" are all real functionality (link
+ * straight to `/listings`/`/products`/`/equipment-services` respectively,
+ * and get the primary green treatment as active categories) — "Agri News &
+ * Tips" has no backing feature anywhere in the app yet, so it still renders
+ * as an honest "Coming soon" placeholder (a toast on tap) rather than a
+ * dead link or a fabricated page.
  *
- * "Agri Products & Prices" → "Agricultural Products" + a real `/products`
- * link is the Agri Products & Prices UX revision's home-page entry point:
- * Home → Agricultural Products → the public marketplace → product detail →
- * vendor contact. This is the only change in this file — the shortcut row's
- * layout/scroll behavior below is unchanged.
+ * "Equipment & Services" → a real `/equipment-services` link is that
+ * marketplace's home-page entry point, added in the same minimal way
+ * "Agricultural Products" was: Home → Equipment & Services → the public
+ * marketplace → listing detail → owner contact. This is the only change in
+ * this file — the shortcut row's layout/scroll behavior below is
+ * unchanged.
  *
  * One horizontal row on every breakpoint — never a 2x2 wrap. Below the
  * width where all four comfortably fit (`sm:` and up), the row scrolls
@@ -34,7 +36,7 @@ interface CategoryShortcut {
 const SHORTCUTS: CategoryShortcut[] = [
   { icon: Sprout, label: "Agricultural Land", href: "/listings" },
   { icon: Tags, label: "Agricultural Products", href: "/products" },
-  { icon: Tractor, label: "Equipment & Services" },
+  { icon: Tractor, label: "Equipment & Services", href: "/equipment-services" },
   { icon: Newspaper, label: "Agri News & Tips" },
 ];
 

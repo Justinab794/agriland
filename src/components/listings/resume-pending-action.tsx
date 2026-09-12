@@ -8,8 +8,13 @@ import {
   readPendingActionFromSearchParams,
   RESUME_PARAM_NAME,
 } from "@/lib/auth/pending-action";
+import { useSavedEquipmentServices } from "@/lib/equipment-services/saved-store";
 import { useBookmarks } from "@/lib/listings/bookmarks-store";
-import { getOrCreateConversationForListing, getOrCreateConversationForProduct } from "@/lib/messaging/actions";
+import {
+  getOrCreateConversationForEquipmentService,
+  getOrCreateConversationForListing,
+  getOrCreateConversationForProduct,
+} from "@/lib/messaging/actions";
 import { useSavedProducts } from "@/lib/products/saved-products-store";
 
 /**
@@ -48,6 +53,8 @@ export function ResumePendingAction({
   const router = useRouter();
   const { isBookmarked, toggleBookmark } = useBookmarks();
   const { isSaved, toggleSaved } = useSavedProducts();
+  const { isSaved: isEquipmentServiceSaved, toggleSaved: toggleEquipmentServiceSaved } =
+    useSavedEquipmentServices();
   const { showToast } = useToast();
   const handledQueryRef = useRef<string | null>(null);
 
@@ -91,6 +98,22 @@ export function ResumePendingAction({
       return;
     }
 
+    if (pending.type === "message-equipment-service" && pending.listingSlug) {
+      const listingId = pending.listingSlug;
+      getOrCreateConversationForEquipmentService(listingId)
+        .then((result) => {
+          if (result.ok) {
+            router.push(`/messages/${result.conversation.id}`);
+          } else {
+            showToast(result.message);
+          }
+        })
+        .catch((error: unknown) => {
+          showToast(error instanceof Error ? error.message : "Something went wrong.");
+        });
+      return;
+    }
+
     if (pending.type === "bookmark" && pending.listingSlug) {
       if (!isBookmarked(pending.listingSlug)) {
         toggleBookmark(pending.listingSlug)
@@ -112,6 +135,17 @@ export function ResumePendingAction({
       } else {
         showToast("Saved to your products.");
       }
+    } else if (pending.type === "save-equipment-service" && pending.listingSlug) {
+      const listingId = pending.listingSlug;
+      if (!isEquipmentServiceSaved(listingId)) {
+        toggleEquipmentServiceSaved(listingId)
+          .then(() => showToast("Saved to your equipment/services."))
+          .catch((error: unknown) => {
+            showToast(error instanceof Error ? error.message : "Something went wrong.");
+          });
+      } else {
+        showToast("Saved to your equipment/services.");
+      }
     } else if (pending.type === "reveal-phone") {
       onRevealPhone?.();
     } else if (pending.type === "contact-owner") {
@@ -130,6 +164,8 @@ export function ResumePendingAction({
     toggleBookmark,
     isSaved,
     toggleSaved,
+    isEquipmentServiceSaved,
+    toggleEquipmentServiceSaved,
     showToast,
     onRevealPhone,
     onContactOwner,

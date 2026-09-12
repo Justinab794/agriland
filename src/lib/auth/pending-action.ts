@@ -14,13 +14,22 @@
 // each resolves through a completely different store/table
 // (`saved_products`/`products` vs `saved_listings`/`listings`).
 // `listingSlug` again doubles as the generic "id for this action" field.
+// "save-equipment-service"/"message-equipment-service" (Equipment &
+// Services foundation) are that marketplace's analogues of
+// "save-product"/"message-vendor" — kept as their own distinct types for
+// the same reason: an equipment/service listing id is a plain uuid with no
+// reliable way to tell apart from a product or listing id, and each
+// resolves through a completely different store/table
+// (`saved_equipment_services`/`equipment_services`).
 export type PendingActionType =
   | "bookmark"
   | "reveal-phone"
   | "contact-owner"
   | "message-owner"
   | "save-product"
-  | "message-vendor";
+  | "message-vendor"
+  | "save-equipment-service"
+  | "message-equipment-service";
 
 export interface PendingAction {
   type: PendingActionType;
@@ -41,7 +50,9 @@ function decodePendingAction(raw: string): PendingAction | null {
     type !== "contact-owner" &&
     type !== "message-owner" &&
     type !== "save-product" &&
-    type !== "message-vendor"
+    type !== "message-vendor" &&
+    type !== "save-equipment-service" &&
+    type !== "message-equipment-service"
   ) {
     return null;
   }
