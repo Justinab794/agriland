@@ -729,15 +729,7 @@ function ListProductFormFields({
         style={{ animationDelay: "150ms" }}
       >
         <CardContent className="flex flex-col gap-5">
-          <FormSectionHeader
-            icon={Store}
-            title="Your Store"
-            description={
-              initialVendorProfile
-                ? "Saved to your vendor profile and reused for every product you list — edit anytime."
-                : "Optional — helps buyers trust and reach you. Saved to your vendor profile and reused next time, so you won't need to retype it."
-            }
-          />
+          <FormSectionHeader icon={Store} title="Your Store" description="Optional seller details" />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
@@ -767,12 +759,9 @@ function ListProductFormFields({
                 name="whatsappNumber"
                 type="tel"
                 maxLength={MAX_WHATSAPP_NUMBER_LENGTH}
-                placeholder="e.g. 98765 43210"
+                placeholder="98765 43210"
                 defaultValue={initialVendorProfile?.whatsappNumber ?? undefined}
               />
-              <p className="text-xs text-muted-foreground">
-                Separate from your AgriLand login phone — never overwritten by it.
-              </p>
             </div>
           </div>
 
@@ -788,7 +777,7 @@ function ListProductFormFields({
               name="businessDescription"
               maxLength={MAX_BUSINESS_DESCRIPTION_LENGTH}
               rows={3}
-              placeholder="What you sell, how long you've been trading, areas you serve…"
+              placeholder="Briefly describe your business"
               defaultValue={initialVendorProfile?.businessDescription ?? undefined}
             />
           </div>
@@ -796,7 +785,7 @@ function ListProductFormFields({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="vendor-storeAddress" className="flex items-center gap-1.5">
-                Store address / location description
+                Store address
                 <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                   Optional
                 </span>
@@ -805,7 +794,7 @@ function ListProductFormFields({
                 id="vendor-storeAddress"
                 name="storeAddress"
                 maxLength={MAX_STORE_ADDRESS_LENGTH}
-                placeholder="e.g. Near APMC Yard, Gate 2, Mysuru"
+                placeholder="e.g. Near APMC Yard, Mysuru"
                 defaultValue={initialVendorProfile?.storeAddress ?? undefined}
               />
             </div>
@@ -823,9 +812,6 @@ function ListProductFormFields({
                 placeholder="e.g. 29ABCDE1234F1Z5"
                 defaultValue={initialVendorProfile?.gstin ?? undefined}
               />
-              <p className="text-xs text-muted-foreground">
-                Shown to buyers only if you enter one. AgriLand does not verify this.
-              </p>
             </div>
           </div>
         </CardContent>
