@@ -3,7 +3,7 @@ import { Suspense } from "react";
 
 import { CategoryShortcuts } from "@/components/home/category-shortcuts";
 import { HomeSearchBar } from "@/components/home/home-search-bar";
-import { ProductRatesSection } from "@/components/home/product-rates-section";
+import { MarketRatesSection } from "@/components/home/market-rates-section";
 import { Container } from "@/components/layout/container";
 import { ListingCarousel } from "@/components/listings/listing-carousel";
 import { ListYourLandCta } from "@/components/listings/list-your-land-cta";
@@ -13,6 +13,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { siteConfig } from "@/config/site";
 import { realListingToCardView, type ListingCardView } from "@/lib/listings/card-view";
 import { searchPublishedListings } from "@/lib/listings/queries";
+import { getMarketPrices } from "@/lib/market-prices/service";
+import type { MarketPriceFeedResult } from "@/lib/market-prices/types";
 import { getAuthUser } from "@/lib/supabase/auth";
 import { cn } from "@/lib/utils";
 
@@ -32,6 +34,10 @@ export default async function Home() {
   }
 
   const featuredListings = listings.slice(0, 6);
+
+  // getMarketPrices() never throws (see its own doc comment) — no try/catch
+  // needed here, unlike the listings fetch above.
+  const marketPricesResult: MarketPriceFeedResult = await getMarketPrices();
 
   return (
     <>
@@ -77,7 +83,7 @@ export default async function Home() {
 
         <section className="border-t border-border/80 bg-primary/5 py-6 sm:py-10">
           <Container>
-            <ProductRatesSection />
+            <MarketRatesSection result={marketPricesResult} />
           </Container>
         </section>
 
