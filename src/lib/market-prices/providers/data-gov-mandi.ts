@@ -107,6 +107,7 @@ interface DataGovMandiRecord {
   market?: string;
   commodity?: string;
   variety?: string;
+  grade?: string;
   arrival_date?: string;
   min_price?: number | string;
   max_price?: number | string;
@@ -150,6 +151,7 @@ function normalizeRecord(record: DataGovMandiRecord): RawMandiRecord | null {
     market,
     commodity,
     variety: record.variety?.trim() || "",
+    grade: record.grade?.trim() || "",
     arrivalDate,
     minPrice,
     maxPrice,

@@ -1,32 +1,37 @@
 import Link from "next/link";
 
-import { MarketPriceCard } from "@/components/home/market-price-card";
+import { MarketPriceTickerRow } from "@/components/home/market-price-ticker-row";
+import { LiveStatusPill } from "@/components/market-prices/live-status-pill";
 import { MarketPriceAttribution } from "@/components/market-prices/market-price-attribution";
-import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { formatMandiDate, todayIsoDate } from "@/lib/market-prices/format";
-import { getLatestPriceDate, pickRepresentativePrices } from "@/lib/market-prices/service";
+import { getLatestPriceDate, pickRepresentativePrices } from "@/lib/market-prices/selectors";
 import type { MarketPriceFeedResult } from "@/lib/market-prices/types";
 import { cn } from "@/lib/utils";
 
 /**
- * Homepage "Agricultural Market Rates" section — replaces the previous
- * "Agricultural Products & Current Rates" placeholder (`ProductRatesSection`,
- * now removed), which showed no real figures at all. Real, government-
- * sourced daily mandi prices only: `result` is whatever
- * `getMarketPrices()` (`src/lib/market-prices/service.ts`) already resolved
- * server-side in `src/app/page.tsx` — this component never fetches, never
- * calls the upstream API itself, and never fabricates a price, a trend, or
- * a percentage change (none of which the source provides).
+ * Homepage "Agricultural Market Rates" section — real, government-sourced
+ * daily mandi prices only: `result` is whatever `getMarketPrices()`
+ * (`src/lib/market-prices/service.ts`) already resolved server-side in
+ * `src/app/page.tsx` — this component never fetches, never calls the
+ * upstream API itself, and never fabricates a price, a trend, or a
+ * percentage change (none of which the source provides).
  *
- * Deliberately says "Today's mandi prices" / "Updated today" only when the
- * data actually is from today (compared against the record's own
- * `priceDate`, never assumed) — otherwise "Latest available: …", per the
- * feature's explicit data-freshness requirement. Never "Live Prices": this
- * is daily-granularity government data, not intraday.
+ * Visual redesign (per the reference screenshots' ticker/dashboard
+ * direction): a dense, full-width vertical list of `MarketPriceTickerRow`s
+ * instead of a grid/horizontal-scroll-rail of boxed cards — every row
+ * already fits its own width, so this needs no internal horizontal scroll
+ * on mobile at all. "Updated today" is now a live-pulsing status pill
+ * (`LiveStatusPill`) — but only pulses when the data really is from today;
+ * otherwise it's a plain "Latest available: …" label, never a fake "live"
+ * signal over stale data.
  */
+/** Keeps the homepage section compact — the full curated list is always one tap away via "View all market rates →". */
+const HOMEPAGE_COMMODITY_COUNT = 6;
+
 export function MarketRatesSection({ result }: { result: MarketPriceFeedResult }) {
-  const prices = result.status === "ok" ? pickRepresentativePrices(result.prices) : [];
+  const prices =
+    result.status === "ok" ? pickRepresentativePrices(result.prices).slice(0, HOMEPAGE_COMMODITY_COUNT) : [];
 
   if (result.status !== "ok" || prices.length === 0) {
     return (
@@ -55,7 +60,7 @@ export function MarketRatesSection({ result }: { result: MarketPriceFeedResult }
             <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-2xl">
               Agricultural Market Rates
             </h2>
-            <Badge variant="secondary">{statusLabel}</Badge>
+            <LiveStatusPill label={statusLabel} isLive={isUpdatedToday} />
           </div>
           <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">Today&apos;s mandi prices</p>
         </div>
@@ -67,11 +72,9 @@ export function MarketRatesSection({ result }: { result: MarketPriceFeedResult }
         </Link>
       </div>
 
-      <div className="-mx-4 flex gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:overflow-visible sm:px-0 lg:grid-cols-4 [&::-webkit-scrollbar]:hidden">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {prices.map((price) => (
-          <div key={price.commodity} className="w-[168px] shrink-0 sm:w-auto">
-            <MarketPriceCard price={price} dateLabel={formatMandiDate(price.priceDate)} />
-          </div>
+          <MarketPriceTickerRow key={price.commodity} price={price} dateLabel={formatMandiDate(price.priceDate)} />
         ))}
       </div>
 

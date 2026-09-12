@@ -1,5 +1,10 @@
 import "server-only";
 
+// Pure, secret-free helpers over already-fetched prices (pickRepresentativePrices,
+// getLatestPriceDate, getCommodityStats) live in ./selectors.ts, not here —
+// this file is "server-only"-guarded because it calls the upstream
+// provider, and a client component needs those helpers without pulling a
+// server-only module into its bundle.
 import { MARKET_COMMODITIES } from "@/lib/market-prices/commodities";
 import { normalizeMandiRecord } from "@/lib/market-prices/normalize";
 import { getConfiguredMarketPriceProvider } from "@/lib/market-prices/provider";
@@ -146,32 +151,4 @@ export async function getMarketPrices(): Promise<MarketPriceFeedResult> {
   }
 
   return { status: "ok", prices };
-}
-
-/**
- * One representative record per commodity for the compact homepage
- * section — the record with the most recent `priceDate` for that
- * commodity (ties broken by whichever the provider returned first). Never
- * pinned to a specific state/market; whichever real market last reported
- * that commodity's price is what's shown.
- */
-export function pickRepresentativePrices(prices: AgriculturalMarketPrice[]): AgriculturalMarketPrice[] {
-  const latestByCommodity = new Map<string, AgriculturalMarketPrice>();
-  for (const price of prices) {
-    const current = latestByCommodity.get(price.commodity);
-    if (!current || price.priceDate > current.priceDate) {
-      latestByCommodity.set(price.commodity, price);
-    }
-  }
-  // Preserve MARKET_COMMODITIES' curated order rather than Map insertion
-  // order, so the homepage rail always lists commodities the same way.
-  return MARKET_COMMODITIES.map((commodity) => latestByCommodity.get(commodity.label)).filter(
-    (price): price is AgriculturalMarketPrice => price !== undefined,
-  );
-}
-
-/** The most recent `priceDate` across a set of prices — used to decide "Updated today" vs. "Latest available: …" (see the homepage section and `/market-prices`). */
-export function getLatestPriceDate(prices: AgriculturalMarketPrice[]): string | null {
-  if (prices.length === 0) return null;
-  return prices.reduce((latest, price) => (price.priceDate > latest ? price.priceDate : latest), prices[0]!.priceDate);
 }

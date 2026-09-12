@@ -21,6 +21,8 @@ export interface AgriculturalMarketPrice {
   commodity: string;
   /** The source's own `variety` field. Null only if the source returned an empty string. */
   variety: string | null;
+  /** The source's own `grade` field (e.g. "FAQ", "Grade A"). Null only if the source returned an empty string. */
+  grade: string | null;
   state: string;
   district: string;
   market: string;

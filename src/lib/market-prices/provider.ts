@@ -17,6 +17,8 @@ export interface RawMandiRecord {
   /** The source's own raw commodity string (e.g. "Bengal Gram(Gram)(Whole)"), not AgriLand's display label. */
   commodity: string;
   variety: string;
+  /** The source's own `Grade` field (e.g. "FAQ"). Empty string if the source returned none. */
+  grade: string;
   /** `DD/MM/YYYY`, exactly as the source returns it. */
   arrivalDate: string;
   minPrice: number;

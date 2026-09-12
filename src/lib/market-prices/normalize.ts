@@ -48,6 +48,7 @@ export function normalizeMandiRecord(
   return {
     commodity: commodityLabel,
     variety: record.variety || null,
+    grade: record.grade || null,
     state: record.state,
     district: record.district,
     market: record.market,
