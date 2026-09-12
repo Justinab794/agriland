@@ -41,6 +41,7 @@ const NAV_LINKS = [
   { label: "Buy Land", href: "/listings?dealType=sale" },
   { label: "Rent Land", href: "/listings?dealType=rent" },
   { label: "Lease Land", href: "/listings?dealType=lease" },
+  { label: "Agricultural Products", href: "/products" },
 ];
 
 const DESKTOP_NAV_LINK_CLASS =
@@ -152,7 +153,14 @@ export function HeaderShell({
           <AgriLandLogo />
         </Link>
 
-        {/* Desktop navigation — unchanged structure, only List Your Land gets a stronger CTA treatment */}
+        {/* Desktop navigation — unchanged structure, only List Your Land gets a
+            stronger CTA treatment. Agri Products & Prices UX revision: the
+            separate "List Your Product" nav button that briefly sat next to
+            "List Your Land" here was removed — the Agricultural Products
+            entry above (linking to /products) is now the one entry point,
+            and /products itself carries its own "List Your Product" CTA
+            banner, per the approved journey (Home → Agricultural Products →
+            marketplace → CTA), not a second header-level button. */}
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((link) => (
             <Link key={link.href} href={link.href} className={DESKTOP_NAV_LINK_CLASS}>
@@ -168,19 +176,6 @@ export function HeaderShell({
             <Sprout className="size-4" aria-hidden="true" />
             List Your Land
           </ListYourLandCta>
-          {/* Secondary, unaccented CTA (Agri Products & Prices, Step 3) —
-              deliberately plain nav-link styling, not a second bordered
-              button, so "List Your Land" stays the one visually emphasized
-              CTA in this row. */}
-          <button
-            type="button"
-            onClick={() =>
-              requireAuth(isAuthenticated, () => router.push("/list-product"), undefined, "/list-product")
-            }
-            className={DESKTOP_NAV_LINK_CLASS}
-          >
-            List Your Product
-          </button>
         </nav>
 
         {/* Desktop auth controls */}
@@ -297,6 +292,19 @@ export function HeaderShell({
                 <Store className="size-4 shrink-0" aria-hidden="true" />
                 Browse Listings
               </Link>
+              <Link
+                href="/products"
+                onClick={() => setMenuOpen(false)}
+                aria-current={isActivePath("/products") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/products") && activeNavClass,
+                )}
+              >
+                <Package className="size-4 shrink-0" aria-hidden="true" />
+                Agricultural Products
+              </Link>
               <button
                 type="button"
                 onClick={() =>
@@ -384,23 +392,10 @@ export function HeaderShell({
                 <Sprout className="size-4 shrink-0" aria-hidden="true" />
                 List Your Land
               </button>
-              <button
-                type="button"
-                onClick={() =>
-                  closeMenuThen(() =>
-                    requireAuth(
-                      isAuthenticated,
-                      () => router.push("/list-product"),
-                      undefined,
-                      "/list-product",
-                    ),
-                  )
-                }
-                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
-              >
-                <Package className="size-4 shrink-0" aria-hidden="true" />
-                List Your Product
-              </button>
+              {/* No standalone "List Your Product" entry here (Agri Products
+                  & Prices UX revision) — Agricultural Products above (in the
+                  Marketplace section) is the entry point; /products carries
+                  its own "List Your Product" CTA banner. */}
 
               <Separator className="my-1" />
               <MobileNavSectionLabel>Help</MobileNavSectionLabel>

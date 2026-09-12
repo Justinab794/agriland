@@ -13,12 +13,18 @@ interface CategoryShortcut {
 }
 
 /**
- * Homepage category shortcuts. Only "Agricultural Land" is real
- * functionality (links straight to `/listings`, and gets the primary
- * green treatment as the active category) — the other three have no
- * backing feature anywhere in the app yet, so they render as honest
- * "Coming soon" placeholders (a toast on tap) rather than dead links or
- * fabricated pages.
+ * Homepage category shortcuts. "Agricultural Land" and "Agricultural
+ * Products" are real functionality (link straight to `/listings`/`/products`
+ * respectively, and get the primary green treatment as active categories)
+ * — the other two have no backing feature anywhere in the app yet, so they
+ * render as honest "Coming soon" placeholders (a toast on tap) rather than
+ * dead links or fabricated pages.
+ *
+ * "Agri Products & Prices" → "Agricultural Products" + a real `/products`
+ * link is the Agri Products & Prices UX revision's home-page entry point:
+ * Home → Agricultural Products → the public marketplace → product detail →
+ * vendor contact. This is the only change in this file — the shortcut row's
+ * layout/scroll behavior below is unchanged.
  *
  * One horizontal row on every breakpoint — never a 2x2 wrap. Below the
  * width where all four comfortably fit (`sm:` and up), the row scrolls
@@ -27,7 +33,7 @@ interface CategoryShortcut {
  */
 const SHORTCUTS: CategoryShortcut[] = [
   { icon: Sprout, label: "Agricultural Land", href: "/listings" },
-  { icon: Tags, label: "Agri Products & Prices" },
+  { icon: Tags, label: "Agricultural Products", href: "/products" },
   { icon: Tractor, label: "Equipment & Services" },
   { icon: Newspaper, label: "Agri News & Tips" },
 ];

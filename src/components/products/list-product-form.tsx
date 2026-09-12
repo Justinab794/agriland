@@ -4,15 +4,13 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import {
   CalendarClock,
-  ChevronRight,
   ImagePlus,
   IndianRupee,
-  MapPin,
-  MapPinned,
   Package,
   PackageCheck,
   PackagePlus,
   PackageX,
+  Store,
   Tag,
   X,
   type LucideIcon,
@@ -22,7 +20,6 @@ import Link from "next/link";
 import { useActionState, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 
 import { SubmitButton } from "@/components/auth/submit-button";
-import { LocationPickerDialog } from "@/components/listings/location-picker-dialog";
 import { TriStateField, type TriStateValue } from "@/components/listings/tri-state-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -32,19 +29,11 @@ import { Label } from "@/components/ui/label";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  getDistrictsForState,
-  INDIA_STATES,
-  INDIA_UNION_TERRITORIES,
-} from "@/lib/geography/india";
 import { isValidImageFile, MAX_IMAGE_SIZE_BYTES } from "@/lib/listings/validation";
 import {
   initialCreateProductActionState,
@@ -68,8 +57,16 @@ import {
 } from "@/lib/supabase/storage-client";
 import { generateUUID } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
+import {
+  MAX_BUSINESS_DESCRIPTION_LENGTH,
+  MAX_BUSINESS_NAME_LENGTH,
+  MAX_GSTIN_LENGTH,
+  MAX_STORE_ADDRESS_LENGTH,
+  MAX_WHATSAPP_NUMBER_LENGTH,
+} from "@/lib/vendors/validation";
+import type { VendorProfile } from "@/lib/vendors/types";
 
-/** Plain text/JSON fields submitted as-is — mirrors `BASIC_SUBMISSION_KEYS` in `list-your-land-form.tsx`. */
+/** Plain text/JSON fields submitted as-is — mirrors `BASIC_SUBMISSION_KEYS` in `list-your-land-form.tsx`. No location fields (state/district/village/locality/latitude/longitude): removed from this form per the Agri Products & Prices UX revision — the `products` table keeps those columns for potential future use, but nothing here collects them, and `createProductAction` no longer requires them. */
 const BASIC_SUBMISSION_KEYS = [
   "categoryId",
   "title",
@@ -80,13 +77,16 @@ const BASIC_SUBMISSION_KEYS = [
   "priceUnit",
   "unitLabel",
   "quantityAvailable",
-  "state",
-  "district",
-  "village",
-  "locality",
   "availability",
-  "latitude",
-  "longitude",
+];
+
+/** Optional vendor/store fields (Agri Products & Prices UX revision) — submitted alongside the product and upserted into `public.vendor_profiles` by `createProductAction`, never a separate mandatory step. */
+const VENDOR_SUBMISSION_KEYS = [
+  "businessName",
+  "businessDescription",
+  "whatsappNumber",
+  "storeAddress",
+  "gstin",
 ];
 
 const PRODUCT_PRICE_UNIT_LABEL: Record<ProductPriceUnit, string> = {
@@ -134,19 +134,28 @@ function FormSectionHeader({
 }
 
 /**
- * "List Your Product" (Agri Products & Prices, Step 3) — mirrors
- * `ListYourLandForm`'s structure/upload flow closely (see that file's own
- * doc comments for the "why" behind the client-side-upload-then-submit
- * pattern, the `formInstance` remount-on-success reset, etc.), condensed to
- * fewer sections per this step's "keep the form practical, not overly long"
+ * "List Your Product" (Agri Products & Prices). Mirrors `ListYourLandForm`'s
+ * structure/upload flow closely (see that file's own doc comments for the
+ * "why" behind the client-side-upload-then-submit pattern, the
+ * `formInstance` remount-on-success reset, etc.), condensed to fewer
+ * sections per this step's "keep the form practical, not overly long"
  * requirement. Create-only for now — no edit mode, unlike listings.
+ *
+ * UX revision: product location fields (state/district/village/locality/map
+ * pin) were removed entirely — V1 is moving away from location-based
+ * product selling. In their place, an optional "Vendor / Store Details"
+ * section lets a vendor describe their business once; it's prefilled from
+ * `initialVendorProfile` (whatever they've already saved) and is never
+ * required to publish a product.
  */
 export function ListProductForm({
   vendorId,
   categories,
+  initialVendorProfile,
 }: {
   vendorId: string;
   categories: ProductCategory[];
+  initialVendorProfile?: VendorProfile | null;
 }) {
   const [formInstance, setFormInstance] = useState(0);
   return (
@@ -154,6 +163,7 @@ export function ListProductForm({
       key={formInstance}
       vendorId={vendorId}
       categories={categories}
+      initialVendorProfile={initialVendorProfile}
       onListAnother={() => setFormInstance((n) => n + 1)}
     />
   );
@@ -162,10 +172,12 @@ export function ListProductForm({
 function ListProductFormFields({
   vendorId,
   categories,
+  initialVendorProfile,
   onListAnother,
 }: {
   vendorId: string;
   categories: ProductCategory[];
+  initialVendorProfile?: VendorProfile | null;
   onListAnother: () => void;
 }) {
   const [uploadPhase, setUploadPhase] = useState<"idle" | "uploading" | "creating">("idle");
@@ -219,6 +231,9 @@ function ListProductFormFields({
     for (const key of BASIC_SUBMISSION_KEYS) {
       submission.set(key, String(formData.get(key) ?? ""));
     }
+    for (const key of VENDOR_SUBMISSION_KEYS) {
+      submission.set(key, String(formData.get(key) ?? ""));
+    }
     submission.set("productId", productId);
     submission.set("uploadedImages", JSON.stringify(uploaded));
 
@@ -245,18 +260,27 @@ function ListProductFormFields({
   const [isOrganic, setIsOrganic] = useState<TriStateValue>("");
   const [titleLength, setTitleLength] = useState(0);
 
-  const [selectedLocation, setSelectedLocation] = useState<{ lat: number; lng: number } | null>(null);
-  const [locationPickerOpen, setLocationPickerOpen] = useState(false);
-
-  const [selectedState, setSelectedState] = useState("");
-  const [selectedDistrict, setSelectedDistrict] = useState("");
-  const districtOptions = getDistrictsForState(selectedState);
-
-  function handleStateChange(next: string | null) {
-    if (!next) return;
-    setSelectedState(next);
-    setSelectedDistrict((current) => (getDistrictsForState(next).includes(current) ? current : ""));
-  }
+  // Category bug fix: Base UI's <Select.Value> only resolves a label from
+  // items that have actually mounted inside the popup at least once — a
+  // controlled `value` set before the user ever opens the dropdown falls
+  // back to displaying the raw value (here, the category's uuid) instead of
+  // its name. Passing `items` directly to `Select.Root` is the documented
+  // fix (see node_modules/@base-ui/react/select's own SelectRoot.d.ts):
+  // `<Select.Value>` renders the matching item's label from this map
+  // immediately, without waiting for the popup to have opened. Applied to
+  // both selects below that have a real, non-empty initial value (category
+  // and price unit) — every other Select on this form starts at an empty
+  // string, which already renders its placeholder correctly via a separate
+  // code path.
+  const categoryItems = useMemo(
+    () => categories.map((category) => ({ value: category.id, label: category.name })),
+    [categories],
+  );
+  const priceUnitItems = useMemo(
+    () =>
+      PRODUCT_PRICE_UNITS.map((unit) => ({ value: unit, label: PRODUCT_PRICE_UNIT_LABEL[unit] })),
+    [],
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState<File[]>([]);
@@ -340,8 +364,8 @@ function ListProductFormFields({
             <Button type="button" className="flex-1" onClick={onListAnother}>
               List Another Product
             </Button>
-            <Link href="/" className={cn(buttonVariants({ variant: "outline" }), "flex-1")}>
-              Back to Home
+            <Link href="/products" className={cn(buttonVariants({ variant: "outline" }), "flex-1")}>
+              Back to Marketplace
             </Link>
           </div>
         </CardContent>
@@ -367,7 +391,12 @@ function ListProductFormFields({
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="product-category">Category</Label>
-            <Select name="categoryId" value={categoryId} onValueChange={(next) => next && setCategoryId(next)}>
+            <Select
+              items={categoryItems}
+              name="categoryId"
+              value={categoryId}
+              onValueChange={(next) => next && setCategoryId(next)}
+            >
               <SelectTrigger id="product-category" className="w-full">
                 <SelectValue placeholder="Select a category" />
               </SelectTrigger>
@@ -469,6 +498,7 @@ function ListProductFormFields({
                   placeholder="450"
                 />
                 <Select
+                  items={priceUnitItems}
                   name="priceUnit"
                   value={priceUnit}
                   onValueChange={(value) => value && setPriceUnit(value as ProductPriceUnit)}
@@ -561,162 +591,102 @@ function ListProductFormFields({
       >
         <CardContent className="flex flex-col gap-5">
           <FormSectionHeader
-            icon={MapPinned}
-            title="Location"
-            description="Where can buyers find or collect this?"
+            icon={Store}
+            title="Vendor / Store Details"
+            description="Optional — helps buyers trust and reach you. Never required to publish."
           />
 
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-2">
-              <div className="flex flex-col gap-1.5 sm:flex-1">
-                <Label htmlFor="product-state">State</Label>
-                <Select name="state" value={selectedState} onValueChange={handleStateChange}>
-                  <SelectTrigger id="product-state" className="w-full">
-                    <SelectValue placeholder="Select a state" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectGroup>
-                      <SelectLabel>States</SelectLabel>
-                      {INDIA_STATES.map((stateName) => (
-                        <SelectItem key={stateName} value={stateName}>
-                          {stateName}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                    <SelectSeparator />
-                    <SelectGroup>
-                      <SelectLabel>Union Territories</SelectLabel>
-                      {INDIA_UNION_TERRITORIES.map((stateName) => (
-                        <SelectItem key={stateName} value={stateName}>
-                          {stateName}
-                        </SelectItem>
-                      ))}
-                    </SelectGroup>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex items-center justify-center py-0.5 sm:pb-2.5">
-                <ChevronRight
-                  aria-hidden="true"
-                  className={cn(
-                    "size-4 shrink-0 rotate-90 transition-colors duration-300 sm:rotate-0",
-                    selectedState ? "text-primary" : "text-muted-foreground/50",
-                  )}
-                />
-              </div>
-              <div className="flex flex-col gap-1.5 sm:flex-1">
-                <Label htmlFor="product-district">District</Label>
-                <Select
-                  key={selectedState}
-                  name="district"
-                  value={selectedDistrict}
-                  onValueChange={(next) => next && setSelectedDistrict(next)}
-                  disabled={!selectedState}
-                >
-                  <SelectTrigger id="product-district" className="w-full">
-                    <SelectValue
-                      placeholder={selectedState ? "Select a district" : "Select a state first"}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {districtOptions.map((district) => (
-                      <SelectItem key={district} value={district}>
-                        {district}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="vendor-businessName" className="flex items-center gap-1.5">
+                Store / Business name
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Optional
+                </span>
+              </Label>
+              <Input
+                id="vendor-businessName"
+                name="businessName"
+                maxLength={MAX_BUSINESS_NAME_LENGTH}
+                placeholder="e.g. Sri Krishna Agro Traders"
+                defaultValue={initialVendorProfile?.businessName ?? undefined}
+              />
             </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="product-village" className="flex items-center gap-1.5">
-                  Village
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    Optional
-                  </span>
-                </Label>
-                <Input id="product-village" name="village" placeholder="Mudigere" />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="product-locality" className="flex items-center gap-1.5">
-                  Locality
-                  <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                    Optional
-                  </span>
-                </Label>
-                <Input id="product-locality" name="locality" placeholder="Near NH-73" />
-              </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="vendor-whatsappNumber" className="flex items-center gap-1.5">
+                WhatsApp / Contact number
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Optional
+                </span>
+              </Label>
+              <Input
+                id="vendor-whatsappNumber"
+                name="whatsappNumber"
+                type="tel"
+                maxLength={MAX_WHATSAPP_NUMBER_LENGTH}
+                placeholder="e.g. 98765 43210"
+                defaultValue={initialVendorProfile?.whatsappNumber ?? undefined}
+              />
+              <p className="text-xs text-muted-foreground">
+                Separate from your AgriLand login phone — never overwritten by it.
+              </p>
             </div>
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <Label className="flex items-center gap-1.5">
-              Map location
+            <Label htmlFor="vendor-businessDescription" className="flex items-center gap-1.5">
+              Business description
               <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
                 Optional
               </span>
             </Label>
-            {selectedLocation ? (
-              <div className="flex animate-in items-center gap-3 rounded-xl border border-primary/30 bg-primary/5 p-3 fade-in zoom-in-95 duration-300">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-                  <MapPin className="size-5" aria-hidden="true" />
+            <Textarea
+              id="vendor-businessDescription"
+              name="businessDescription"
+              maxLength={MAX_BUSINESS_DESCRIPTION_LENGTH}
+              rows={3}
+              placeholder="What you sell, how long you've been trading, areas you serve…"
+              defaultValue={initialVendorProfile?.businessDescription ?? undefined}
+            />
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="vendor-storeAddress" className="flex items-center gap-1.5">
+                Store address / location description
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Optional
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-semibold text-foreground">Location selected</span>
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
-                    {selectedLocation.lat.toFixed(4)}, {selectedLocation.lng.toFixed(4)}
-                  </span>
+              </Label>
+              <Input
+                id="vendor-storeAddress"
+                name="storeAddress"
+                maxLength={MAX_STORE_ADDRESS_LENGTH}
+                placeholder="e.g. Near APMC Yard, Gate 2, Mysuru"
+                defaultValue={initialVendorProfile?.storeAddress ?? undefined}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="vendor-gstin" className="flex items-center gap-1.5">
+                GSTIN
+                <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                  Optional
                 </span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  onClick={() => setLocationPickerOpen(true)}
-                >
-                  Change
-                </Button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setLocationPickerOpen(true)}
-                className="group flex w-full touch-manipulation items-center gap-3 rounded-xl border-2 border-dashed border-border bg-muted/30 p-3.5 text-left outline-none transition-colors duration-200 hover:border-primary/50 hover:bg-primary/5 focus-visible:ring-3 focus-visible:ring-ring/50"
-              >
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary transition-transform duration-200 group-hover:scale-105">
-                  <MapPin className="size-5" aria-hidden="true" />
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-sm font-semibold text-foreground">
-                    Select location on map
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Pin the exact spot — helps buyers find it faster
-                  </span>
-                </span>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5"
-                />
-              </button>
-            )}
-            <input type="hidden" name="latitude" value={selectedLocation?.lat ?? ""} />
-            <input type="hidden" name="longitude" value={selectedLocation?.lng ?? ""} />
+              </Label>
+              <Input
+                id="vendor-gstin"
+                name="gstin"
+                maxLength={MAX_GSTIN_LENGTH}
+                placeholder="e.g. 29ABCDE1234F1Z5"
+                defaultValue={initialVendorProfile?.gstin ?? undefined}
+              />
+              <p className="text-xs text-muted-foreground">
+                Shown to buyers only if you enter one. AgriLand does not verify this.
+              </p>
+            </div>
           </div>
         </CardContent>
       </Card>
-
-      <LocationPickerDialog
-        open={locationPickerOpen}
-        onOpenChange={setLocationPickerOpen}
-        initialLatitude={selectedLocation?.lat ?? null}
-        initialLongitude={selectedLocation?.lng ?? null}
-        title="Select product location"
-        description="Tap the map to place a pin at the product's location, or use your current location. Nothing is saved until you confirm."
-        onConfirm={(lat, lng) => setSelectedLocation({ lat, lng })}
-      />
 
       <Card
         className="animate-in fade-in slide-in-from-bottom-2 duration-500"

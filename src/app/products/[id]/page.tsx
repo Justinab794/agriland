@@ -1,0 +1,163 @@
+import { Leaf, Package, Store } from "lucide-react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+import { Container } from "@/components/layout/container";
+import { ImageGallery } from "@/components/listings/image-gallery";
+import { MessageVendorButton } from "@/components/products/message-vendor-button";
+import { SaveProductButton } from "@/components/products/save-product-button";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { formatProductPrice, PRODUCT_AVAILABILITY_LABEL } from "@/lib/products/format";
+import { getProductImages, getProductWithContext } from "@/lib/products/queries";
+import { getAuthUser } from "@/lib/supabase/auth";
+import { getVendorProfile } from "@/lib/vendors/queries";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const metadata: Metadata = {
+  title: "Product",
+};
+
+/**
+ * `/products/[id]` — public product detail page (Agri Products & Prices UX
+ * revision), following the same general shape as `/listings/view/[id]` but
+ * for products: gallery, key facts, description, then a vendor/store panel
+ * instead of a location-first seller panel — V1 is deliberately moving away
+ * from location-based product selling (see the batch's own instructions),
+ * so state/district/village are never rendered here even though the
+ * columns still exist on `products` for potential future use.
+ */
+export default async function ProductDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  if (!UUID_PATTERN.test(id)) {
+    notFound();
+  }
+
+  const [product, user] = await Promise.all([getProductWithContext(id), getAuthUser()]);
+  if (!product) {
+    // Either it doesn't exist, or RLS hid it (unpublished and not the vendor).
+    notFound();
+  }
+
+  const [images, vendorProfile] = await Promise.all([
+    getProductImages(product.id),
+    getVendorProfile(product.vendorId).catch((error: unknown) => {
+      console.error("ProductDetailPage: failed to load vendor profile", error);
+      return null;
+    }),
+  ]);
+
+  const isVendor = user?.id === product.vendorId;
+  const isAuthenticated = Boolean(user);
+
+  return (
+    <>
+      <main className="flex-1 py-6 sm:py-10">
+        <Container className="flex flex-col gap-5">
+          {isVendor && (
+            <div className="flex items-center justify-between rounded-xl border border-border/80 bg-muted/50 px-4 py-3">
+              <span className="text-sm font-medium text-foreground">This is your product</span>
+              <Badge variant="secondary">{product.status === "published" ? "Published" : product.status}</Badge>
+            </div>
+          )}
+
+          <ImageGallery images={images.map((image) => image.imageUrl)} title={product.title} />
+
+          <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
+            <div className="flex flex-col gap-5">
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>{product.categoryName}</Badge>
+                  <Badge variant="secondary">{PRODUCT_AVAILABILITY_LABEL[product.availability]}</Badge>
+                  {product.isOrganic === true && (
+                    <Badge variant="secondary" className="gap-1">
+                      <Leaf className="size-3" aria-hidden="true" />
+                      Organic
+                    </Badge>
+                  )}
+                </div>
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+                  {product.title}
+                </h1>
+                {product.brand && <p className="text-muted-foreground">{product.brand}</p>}
+                <div className="mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+                  <span className="text-2xl font-bold text-foreground">
+                    {formatProductPrice(product)}
+                  </span>
+                  {product.unitLabel && (
+                    <span className="text-muted-foreground">{product.unitLabel}</span>
+                  )}
+                  {product.quantityAvailable !== null && (
+                    <span className="text-muted-foreground">
+                      {product.quantityAvailable} available
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <Card>
+                <CardContent className="flex flex-col gap-2">
+                  <h2 className="font-semibold text-foreground">Description</h2>
+                  <p className="whitespace-pre-line text-muted-foreground">{product.description}</p>
+                </CardContent>
+              </Card>
+            </div>
+
+            <div className="flex flex-col gap-4 lg:sticky lg:top-24">
+              {!isVendor && (
+                <Card>
+                  <CardContent className="flex flex-col gap-3">
+                    <h2 className="flex items-center gap-2 font-semibold text-foreground">
+                      <Store className="size-4 text-primary" aria-hidden="true" />
+                      {vendorProfile?.businessName ?? product.vendorName ?? "AgriLand vendor"}
+                    </h2>
+                    {vendorProfile?.businessDescription && (
+                      <p className="text-sm text-muted-foreground">
+                        {vendorProfile.businessDescription}
+                      </p>
+                    )}
+                    {vendorProfile?.storeAddress && (
+                      <p className="text-sm text-muted-foreground">{vendorProfile.storeAddress}</p>
+                    )}
+                    {vendorProfile?.gstin && (
+                      <p className="text-xs text-muted-foreground">GSTIN: {vendorProfile.gstin}</p>
+                    )}
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <div className="flex-1">
+                        <MessageVendorButton productId={product.id} isAuthenticated={isAuthenticated} />
+                      </div>
+                      <SaveProductButton
+                        productId={product.id}
+                        isAuthenticated={isAuthenticated}
+                        size="icon-lg"
+                      />
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+              {isVendor && (
+                <Card>
+                  <CardContent className="flex flex-col gap-3">
+                    <h2 className="flex items-center gap-2 font-semibold text-foreground">
+                      <Package className="size-4 text-primary" aria-hidden="true" />
+                      Your Product
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                      Manage this listing from My Listings.
+                    </p>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          </div>
+        </Container>
+      </main>
+    </>
+  );
+}

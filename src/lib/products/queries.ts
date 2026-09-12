@@ -4,8 +4,10 @@ import type {
   ProductImageRecord,
   ProductRecord,
 } from "@/lib/products/types";
+import { getPublicProfilesByIds } from "@/lib/profiles/queries";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
+import { getVendorProfilesByIds } from "@/lib/vendors/queries";
 
 /**
  * Data-access layer for `public.products` / `public.product_images` /
@@ -155,4 +157,158 @@ export async function addProductImage(
     .single();
   if (error) throw error;
   return mapProductImageRow(data);
+}
+
+/** A single product by id. RLS means a caller only ever gets it back if it's published, or they're the vendor. */
+export async function getProductById(id: string): Promise<ProductRecord | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("products").select().eq("id", id).maybeSingle();
+  if (error) throw error;
+  return data ? mapProductRow(data) : null;
+}
+
+/** All images for a product, ordered by `sort_order` — `images[0]` (if present) is the cover image. Mirrors `getListingImages`. */
+export async function getProductImages(productId: string): Promise<ProductImageRecord[]> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("product_images")
+    .select()
+    .eq("product_id", productId)
+    .order("sort_order", { ascending: true });
+  if (error) throw error;
+  return data.map(mapProductImageRow);
+}
+
+/**
+ * Display name for a batch of vendors — `vendor_profiles.business_name`
+ * when the vendor has set one, falling back to their `profiles.display_name`
+ * (the same generic identity every AgriLand user may have), and omitted
+ * entirely (never fabricated) if neither exists. Exactly two queries
+ * regardless of how many vendors, same batching reasoning as
+ * `getUserConversations`.
+ */
+async function getVendorDisplayNamesByIds(vendorIds: string[]): Promise<Map<string, string>> {
+  if (vendorIds.length === 0) return new Map();
+  const [vendorProfiles, publicProfiles] = await Promise.all([
+    getVendorProfilesByIds(vendorIds),
+    getPublicProfilesByIds(vendorIds),
+  ]);
+  const result = new Map<string, string>();
+  for (const id of vendorIds) {
+    const name = vendorProfiles.get(id)?.businessName || publicProfiles.get(id)?.displayName;
+    if (name) result.set(id, name);
+  }
+  return result;
+}
+
+/** Display context attached to a product for marketplace/detail rendering — never part of the base `ProductRecord` shape, since it's derived from other tables, not stored on `products` itself. */
+export interface ProductWithContext extends ProductRecord {
+  categoryName: string;
+  /** `null` renders a placeholder instead of an `<Image>`. */
+  coverImage: string | null;
+  /** `null` if the vendor has set neither a business name nor a display name — callers must fall back to a generic label, never fabricate one. */
+  vendorName: string | null;
+}
+
+/**
+ * Attaches category name, cover image, and vendor display name to a batch
+ * of products — exactly three additional queries regardless of how many
+ * products, never one request per card (same batching pattern as
+ * `searchPublishedListings`/`getUserConversations`).
+ */
+async function attachProductContext(products: ProductRecord[]): Promise<ProductWithContext[]> {
+  if (products.length === 0) return [];
+
+  const supabase = await createClient();
+  const productIds = products.map((product) => product.id);
+  const categoryIds = Array.from(new Set(products.map((product) => product.categoryId)));
+  const vendorIds = Array.from(new Set(products.map((product) => product.vendorId)));
+
+  const [imagesResult, categoriesResult, vendorNameById] = await Promise.all([
+    supabase
+      .from("product_images")
+      .select("product_id, image_url, sort_order")
+      .in("product_id", productIds)
+      .order("sort_order", { ascending: true }),
+    supabase.from("product_categories").select("id, name").in("id", categoryIds),
+    getVendorDisplayNamesByIds(vendorIds),
+  ]);
+  if (imagesResult.error) throw imagesResult.error;
+  if (categoriesResult.error) throw categoriesResult.error;
+
+  const coverByProductId = new Map<string, string>();
+  for (const row of imagesResult.data) {
+    if (!coverByProductId.has(row.product_id)) coverByProductId.set(row.product_id, row.image_url);
+  }
+  const categoryNameById = new Map(categoriesResult.data.map((row) => [row.id, row.name]));
+
+  return products.map((product) => ({
+    ...product,
+    categoryName: categoryNameById.get(product.categoryId) ?? "Other",
+    coverImage: coverByProductId.get(product.id) ?? null,
+    vendorName: vendorNameById.get(product.vendorId) ?? null,
+  }));
+}
+
+export interface ProductSearchFilters {
+  categoryId?: string;
+  query?: string;
+}
+
+/** Escapes PostgREST's `ilike` wildcards — same reasoning as `escapeIlikeTerm` in `src/lib/listings/queries.ts`. */
+function escapeIlikeTerm(term: string): string {
+  return term.replace(/[%_]/g, (char) => `\\${char}`);
+}
+
+/**
+ * Published products matching `filters`, newest first, with category/
+ * cover-image/vendor-name context attached. The marketplace's (`/products`)
+ * real data source — never mock data.
+ */
+export async function searchPublishedProducts(
+  filters: ProductSearchFilters = {},
+): Promise<ProductWithContext[]> {
+  const supabase = await createClient();
+  let query = supabase.from("products").select().eq("status", "published");
+
+  if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
+  if (filters.query) {
+    const term = escapeIlikeTerm(filters.query);
+    query = query.or(`title.ilike.%${term}%,description.ilike.%${term}%,brand.ilike.%${term}%`);
+  }
+
+  const { data, error } = await query.order("created_at", { ascending: false });
+  if (error) throw error;
+
+  return attachProductContext(data.map(mapProductRow));
+}
+
+/** Single-product counterpart to `searchPublishedProducts` — same context attached, for the product detail page. */
+export async function getProductWithContext(id: string): Promise<ProductWithContext | null> {
+  const product = await getProductById(id);
+  if (!product) return null;
+  const [withContext] = await attachProductContext([product]);
+  return withContext ?? null;
+}
+
+const UNIQUE_VIOLATION = "23505";
+
+/** Idempotent: saving an already-saved product is a no-op (mirrors `saveListing`). */
+export async function saveProduct(userId: string, productId: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("saved_products")
+    .insert({ user_id: userId, product_id: productId });
+  if (error && error.code !== UNIQUE_VIOLATION) throw error;
+}
+
+/** Idempotent: unsaving a product that isn't saved is a no-op (mirrors `unsaveListing`). */
+export async function unsaveProduct(userId: string, productId: string): Promise<void> {
+  const supabase = await createClient();
+  const { error } = await supabase
+    .from("saved_products")
+    .delete()
+    .eq("user_id", userId)
+    .eq("product_id", productId);
+  if (error) throw error;
 }

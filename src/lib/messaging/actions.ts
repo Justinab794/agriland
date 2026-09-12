@@ -17,6 +17,7 @@ import {
   touchConversationLastMessageAt,
 } from "@/lib/messaging/queries";
 import { getListingById } from "@/lib/listings/queries";
+import { getProductById } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 const MIN_BODY_LENGTH = 1;
@@ -75,6 +76,60 @@ export async function getOrCreateConversationForListing(
     return { ok: true, conversation };
   } catch (error) {
     console.error("getOrCreateConversationForListing failed", error);
+    return { ok: false, message: "Something went wrong starting this conversation. Please try again." };
+  }
+}
+
+/**
+ * Product-marketplace analogue of `getOrCreateConversationForListing` above
+ * — same shape exactly, resolving the vendor from a real `products` row
+ * instead of a `listings` row. Reuses the identical, listing-agnostic
+ * `findConversationBetweenUsers`/`createConversation` helpers, so a buyer
+ * who already has a conversation with this vendor (started from a
+ * different product, or even from a land listing) lands in that same
+ * thread — the intended WhatsApp-style behavior the messaging system was
+ * redesigned for (see the "unify conversations by participant pair"
+ * migration). Deliberately does not send a message itself, same reasoning
+ * as the listing version.
+ *
+ * Scope note (Agri Products & Prices UX revision): this only creates/opens
+ * the conversation. It does not yet tag the resulting thread or any message
+ * sent into it with `product_id` — doing that end-to-end would also require
+ * threading a product context through the existing message composer
+ * (`sendMessage`/the conversation page), which this batch deliberately
+ * leaves untouched rather than redesigning. `messages.product_id` (see the
+ * foundation migration) is ready for that follow-up; this function only
+ * uses the product row to resolve who the vendor is.
+ */
+export async function getOrCreateConversationForProduct(
+  productId: string,
+): Promise<GetOrCreateConversationResult> {
+  const user = await getAuthUser();
+  if (!user) {
+    return { ok: false, message: "You must be signed in to message a vendor." };
+  }
+
+  const product = await getProductById(productId);
+  if (!product) {
+    return { ok: false, message: "Product not found." };
+  }
+  if (product.vendorId === user.id) {
+    return { ok: false, message: "You can't message yourself about your own product." };
+  }
+
+  const existing = await findConversationBetweenUsers(user.id, product.vendorId);
+  if (existing) {
+    return { ok: true, conversation: existing };
+  }
+
+  try {
+    const conversation = await createConversation({
+      buyerId: user.id,
+      ownerId: product.vendorId,
+    });
+    return { ok: true, conversation };
+  } catch (error) {
+    console.error("getOrCreateConversationForProduct failed", error);
     return { ok: false, message: "Something went wrong starting this conversation. Please try again." };
   }
 }

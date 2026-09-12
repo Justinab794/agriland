@@ -6,20 +6,24 @@ import { Container } from "@/components/layout/container";
 import { ListProductForm } from "@/components/products/list-product-form";
 import { getActiveProductCategories } from "@/lib/products/queries";
 import { getAuthUser } from "@/lib/supabase/auth";
+import { getVendorProfile } from "@/lib/vendors/queries";
 
 export const metadata: Metadata = {
   title: "List Your Product",
 };
 
 /**
- * Agri Products & Prices, Step 3 — the vendor product-creation flow.
- * Protected the same way as `/list-your-land`: a signed-out visitor who
- * follows a direct link here is bounced to `/login?redirectTo=...`,
- * consistent with the rest of the app.
+ * Agri Products & Prices — the vendor product-creation flow. Protected the
+ * same way as `/list-your-land`: a signed-out visitor who follows a direct
+ * link here is bounced to `/login?redirectTo=...`, consistent with the
+ * rest of the app.
  *
  * Categories are fetched server-side (public reference data — no auth
  * required to read `product_categories`, see the migration) and passed to
  * the client form so the category `<Select>` never has to fetch client-side.
+ * The vendor's own existing `vendor_profiles` row (if any) is fetched too,
+ * purely to prefill the form's optional "Vendor / Store Details" section —
+ * never required, never blocks anything if it doesn't exist yet.
  */
 export default async function ListProductPage() {
   const user = await getAuthUser();
@@ -27,7 +31,13 @@ export default async function ListProductPage() {
     redirect("/login?redirectTo=%2Flist-product");
   }
 
-  const categories = await getActiveProductCategories();
+  const [categories, vendorProfile] = await Promise.all([
+    getActiveProductCategories(),
+    getVendorProfile(user.id).catch((error: unknown) => {
+      console.error("ListProductPage: failed to load vendor profile", error);
+      return null;
+    }),
+  ]);
 
   return (
     <>
@@ -47,7 +57,11 @@ export default async function ListProductPage() {
               </p>
             </div>
           </div>
-          <ListProductForm vendorId={user.id} categories={categories} />
+          <ListProductForm
+            vendorId={user.id}
+            categories={categories}
+            initialVendorProfile={vendorProfile}
+          />
         </Container>
       </main>
     </>

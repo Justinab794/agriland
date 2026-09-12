@@ -6,7 +6,21 @@
 // "bookmark" it's a real listing's `id`, not necessarily a slug — see
 // `ListingCardView.bookmarkKey`), not something worth renaming just for
 // this addition.
-export type PendingActionType = "bookmark" | "reveal-phone" | "contact-owner" | "message-owner";
+//
+// "save-product"/"message-vendor" (Agri Products & Prices UX revision) are
+// the product-marketplace analogues of "bookmark"/"message-owner" — kept as
+// their own distinct types rather than reused, since a product id and a
+// listing id are both plain uuids with no reliable way to tell apart, and
+// each resolves through a completely different store/table
+// (`saved_products`/`products` vs `saved_listings`/`listings`).
+// `listingSlug` again doubles as the generic "id for this action" field.
+export type PendingActionType =
+  | "bookmark"
+  | "reveal-phone"
+  | "contact-owner"
+  | "message-owner"
+  | "save-product"
+  | "message-vendor";
 
 export interface PendingAction {
   type: PendingActionType;
@@ -25,7 +39,9 @@ function decodePendingAction(raw: string): PendingAction | null {
     type !== "bookmark" &&
     type !== "reveal-phone" &&
     type !== "contact-owner" &&
-    type !== "message-owner"
+    type !== "message-owner" &&
+    type !== "save-product" &&
+    type !== "message-vendor"
   ) {
     return null;
   }

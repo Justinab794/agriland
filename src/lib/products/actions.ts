@@ -1,8 +1,6 @@
 "use server";
 
 import { isUserSuspended } from "@/lib/admin/queries";
-import { isValidDistrictForState, isValidIndiaState } from "@/lib/geography/india";
-import { isValidLatitude, isValidLongitude } from "@/lib/listings/validation";
 import type { CreateProductActionState } from "@/lib/products/action-state";
 import { addProductImage, createProduct, isActiveProductCategory } from "@/lib/products/queries";
 import type { ProductAvailability, ProductPriceUnit, UploadedProductImageInput } from "@/lib/products/types";
@@ -24,9 +22,35 @@ import {
 } from "@/lib/products/validation";
 import { deleteProductImageObject } from "@/lib/supabase/storage";
 import { getAuthUser } from "@/lib/supabase/auth";
-import { ensureVendorProfile } from "@/lib/vendors/queries";
+import { upsertVendorProfile } from "@/lib/vendors/queries";
+import {
+  isValidBusinessDescription,
+  isValidBusinessName,
+  isValidGstin,
+  isValidStoreAddress,
+  isValidWhatsappNumber,
+  MAX_BUSINESS_DESCRIPTION_LENGTH,
+  MAX_BUSINESS_NAME_LENGTH,
+  MAX_GSTIN_LENGTH,
+  MAX_STORE_ADDRESS_LENGTH,
+  MAX_WHATSAPP_NUMBER_LENGTH,
+} from "@/lib/vendors/validation";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Placeholder written to `products.state`/`products.district` for every
+ * product created through this form (Agri Products & Prices UX revision).
+ * Those columns are `not null` with a `char_length > 0` CHECK (see the
+ * foundation migration) and are deliberately kept in the schema for
+ * possible future use — but the form itself no longer collects a location
+ * at all (V1 is moving away from location-based product selling), so there
+ * is no real value to store. A hardcoded, non-user-supplied constant is
+ * what satisfies the existing NOT NULL/CHECK constraints without a
+ * migration to loosen them and without ever asking the vendor for a
+ * location. Never displayed anywhere as if it were a real value.
+ */
+const LOCATION_NOT_SPECIFIED = "Not specified";
 
 function errorState(message: string): CreateProductActionState {
   return { status: "error", message };
@@ -107,13 +131,7 @@ interface ParsedProductFields {
   priceUnit: ProductPriceUnit;
   unitLabel: string | null;
   quantityAvailable: number | null;
-  state: string;
-  district: string;
-  village: string | null;
-  locality: string | null;
   availability: ProductAvailability;
-  latitude: number | null;
-  longitude: number | null;
 }
 
 type ParseProductFieldsResult =
@@ -125,6 +143,12 @@ type ParseProductFieldsResult =
  * listings' equivalent) only because `categoryId` must be checked against
  * the real, currently-active `product_categories` row — categories aren't a
  * hardcoded enum, so this can't be a pure client-independent check.
+ *
+ * No location fields here (Agri Products & Prices UX revision) — the form
+ * no longer collects state/district/village/locality/coordinates at all,
+ * and this function has nothing to validate for them. See
+ * `LOCATION_NOT_SPECIFIED` for what actually gets written to the
+ * still-`not null` `products.state`/`products.district` columns.
  */
 async function parseAndValidateProductFields(formData: FormData): Promise<ParseProductFieldsResult> {
   const categoryId = readString(formData, "categoryId");
@@ -136,13 +160,7 @@ async function parseAndValidateProductFields(formData: FormData): Promise<ParseP
   const rawPriceUnit = readString(formData, "priceUnit");
   const rawUnitLabel = readString(formData, "unitLabel");
   const rawQuantity = readString(formData, "quantityAvailable");
-  const state = readString(formData, "state");
-  const district = readString(formData, "district");
-  const village = readString(formData, "village");
-  const locality = readString(formData, "locality");
   const rawAvailability = readString(formData, "availability");
-  const rawLatitude = readString(formData, "latitude");
-  const rawLongitude = readString(formData, "longitude");
 
   if (!UUID_PATTERN.test(categoryId) || !(await isActiveProductCategory(categoryId))) {
     return { ok: false, message: "Select a valid product category." };
@@ -185,39 +203,8 @@ async function parseAndValidateProductFields(formData: FormData): Promise<ParseP
     quantityAvailable = parsedQuantity;
   }
 
-  if (!isValidIndiaState(state)) {
-    return { ok: false, message: "Select a valid state." };
-  }
-  if (!isValidDistrictForState(state, district)) {
-    return { ok: false, message: "Select a valid district for the selected state." };
-  }
-
   if (!isValidProductAvailability(rawAvailability)) {
     return { ok: false, message: "Select a valid availability." };
-  }
-
-  // Same "server boundary rejects a tampered/partial pair" reasoning as
-  // parseAndValidateListingFields in src/lib/listings/actions.ts.
-  let latitude: number | null = null;
-  if (rawLatitude) {
-    const parsedLatitude = Number(rawLatitude);
-    if (!isValidLatitude(parsedLatitude)) {
-      return { ok: false, message: "Invalid product location. Please reselect it on the map." };
-    }
-    latitude = parsedLatitude;
-  }
-
-  let longitude: number | null = null;
-  if (rawLongitude) {
-    const parsedLongitude = Number(rawLongitude);
-    if (!isValidLongitude(parsedLongitude)) {
-      return { ok: false, message: "Invalid product location. Please reselect it on the map." };
-    }
-    longitude = parsedLongitude;
-  }
-
-  if ((latitude === null) !== (longitude === null)) {
-    return { ok: false, message: "Invalid product location. Please reselect it on the map." };
   }
 
   return {
@@ -232,30 +219,84 @@ async function parseAndValidateProductFields(formData: FormData): Promise<ParseP
       priceUnit: rawPriceUnit,
       unitLabel,
       quantityAvailable,
-      state,
-      district,
-      village: village || null,
-      locality: locality || null,
       availability: rawAvailability,
-      latitude,
-      longitude,
     },
   };
 }
 
+interface ParsedVendorFields {
+  businessName?: string | null;
+  businessDescription?: string | null;
+  whatsappNumber?: string | null;
+  storeAddress?: string | null;
+  gstin?: string | null;
+}
+
+type ParseVendorFieldsResult =
+  | { ok: true; fields: ParsedVendorFields }
+  | { ok: false; message: string };
+
 /**
- * Creates a real Supabase product (Agri Products & Prices, Step 3). Runs
- * entirely server-side so `vendor_id` always comes from the authenticated
- * session — never from a client-submitted field — and RLS (see the
- * migration) is the actual enforcement, not just this validation. Never
- * reads or forwards `is_verified`/`subscription_tier`/`subscription_expires_at`/
+ * Parses the optional "Vendor / Store Details" section. Every field is
+ * independently optional — a key is only included in the result (and
+ * therefore only written by `upsertVendorProfile`) when the vendor actually
+ * typed something non-empty this time, so leaving a field blank on a later
+ * product listing never erases a value saved earlier (see
+ * `upsertVendorProfile`'s own doc comment). Deliberately never parses or
+ * accepts `is_verified`/`subscription_tier`/`subscription_expires_at` —
+ * those simply don't exist anywhere in this function's input at all.
+ */
+function parseVendorFields(formData: FormData): ParseVendorFieldsResult {
+  const businessName = readString(formData, "businessName");
+  const businessDescription = readString(formData, "businessDescription");
+  const whatsappNumber = readString(formData, "whatsappNumber");
+  const storeAddress = readString(formData, "storeAddress");
+  const gstin = readString(formData, "gstin");
+
+  if (businessName && !isValidBusinessName(businessName)) {
+    return { ok: false, message: `Store/business name must be ${MAX_BUSINESS_NAME_LENGTH} characters or fewer.` };
+  }
+  if (businessDescription && !isValidBusinessDescription(businessDescription)) {
+    return {
+      ok: false,
+      message: `Business description must be ${MAX_BUSINESS_DESCRIPTION_LENGTH} characters or fewer.`,
+    };
+  }
+  if (whatsappNumber && !isValidWhatsappNumber(whatsappNumber)) {
+    return { ok: false, message: `Contact number must be ${MAX_WHATSAPP_NUMBER_LENGTH} characters or fewer.` };
+  }
+  if (storeAddress && !isValidStoreAddress(storeAddress)) {
+    return { ok: false, message: `Store address must be ${MAX_STORE_ADDRESS_LENGTH} characters or fewer.` };
+  }
+  if (gstin && !isValidGstin(gstin)) {
+    return { ok: false, message: `GSTIN must be ${MAX_GSTIN_LENGTH} characters or fewer.` };
+  }
+
+  const fields: ParsedVendorFields = {};
+  if (businessName) fields.businessName = businessName;
+  if (businessDescription) fields.businessDescription = businessDescription;
+  if (whatsappNumber) fields.whatsappNumber = whatsappNumber;
+  if (storeAddress) fields.storeAddress = storeAddress;
+  if (gstin) fields.gstin = gstin;
+
+  return { ok: true, fields };
+}
+
+/**
+ * Creates a real Supabase product (Agri Products & Prices). Runs entirely
+ * server-side so `vendor_id` always comes from the authenticated session —
+ * never from a client-submitted field — and RLS (see the migration) is the
+ * actual enforcement, not just this validation. Never reads or forwards
+ * `is_verified`/`subscription_tier`/`subscription_expires_at`/
  * `featured_until` from the form — those fields don't exist anywhere in
  * this action's input parsing at all, and the database's column-scoped
  * grants would reject them from this RLS-respecting client regardless.
  * `status` is always hard-coded to `"published"` here, matching V1's "no
  * approval gate" model (see CLAUDE.md / `createListingAction`'s own
  * comment) — a client cannot request `draft`/`pending`/`rejected`/`archived`
- * through this action.
+ * through this action. `state`/`district` are always
+ * `LOCATION_NOT_SPECIFIED`, `village`/`locality`/`latitude`/`longitude`
+ * always `null` — the form collects none of these (UX revision).
  *
  * Images are uploaded to Storage *before* this action ever runs (directly
  * from the browser — see `list-product-form.tsx` / `storage-client.ts`),
@@ -294,18 +335,28 @@ export async function createProductAction(
     );
   }
 
-  const parsed = await parseAndValidateProductFields(formData);
-  if (!parsed.ok) {
-    return rejectWithCleanup(parsed.message, uploadedImages);
+  const parsedProduct = await parseAndValidateProductFields(formData);
+  if (!parsedProduct.ok) {
+    return rejectWithCleanup(parsedProduct.message, uploadedImages);
   }
-  const fields = parsed.fields;
+
+  const parsedVendor = parseVendorFields(formData);
+  if (!parsedVendor.ok) {
+    return rejectWithCleanup(parsedVendor.message, uploadedImages);
+  }
 
   let product;
   try {
     product = await createProduct({
       id: productId,
       vendorId: user.id,
-      ...fields,
+      ...parsedProduct.fields,
+      state: LOCATION_NOT_SPECIFIED,
+      district: LOCATION_NOT_SPECIFIED,
+      village: null,
+      locality: null,
+      latitude: null,
+      longitude: null,
       status: "published",
     });
   } catch (error) {
@@ -317,12 +368,12 @@ export async function createProductAction(
   }
 
   // Lazy vendor profile — never a separate mandatory onboarding step (see
-  // ensureVendorProfile's own doc comment). Non-fatal: the product itself
+  // upsertVendorProfile's own doc comment). Non-fatal: the product itself
   // already saved successfully, so a failure here is only logged.
   try {
-    await ensureVendorProfile(user.id);
+    await upsertVendorProfile(user.id, parsedVendor.fields);
   } catch (error) {
-    console.error("createProductAction: ensureVendorProfile failed", error);
+    console.error("createProductAction: upsertVendorProfile failed", error);
   }
 
   let uploadedCount = 0;

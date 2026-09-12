@@ -1,7 +1,7 @@
 /**
  * Hand-written mirror of the schema across every migration in
  * `supabase/migrations/`, most recently
- * `20260829000000_create_agri_products_foundation.sql`.
+ * `20260830000000_add_vendor_store_fields.sql`.
  *
  * Normally this file would be generated with
  * `supabase gen types typescript --linked` once the project is linked via
@@ -418,6 +418,8 @@ export type Database = {
           business_description: string | null;
           whatsapp_number: string | null;
           logo_url: string | null;
+          store_address: string | null;
+          gstin: string | null;
           is_verified: boolean;
           subscription_tier: "free" | "basic" | "pro";
           subscription_expires_at: string | null;
@@ -430,6 +432,8 @@ export type Database = {
           business_description?: string | null;
           whatsapp_number?: string | null;
           logo_url?: string | null;
+          store_address?: string | null;
+          gstin?: string | null;
           is_verified?: boolean;
           subscription_tier?: "free" | "basic" | "pro";
           subscription_expires_at?: string | null;
@@ -442,6 +446,8 @@ export type Database = {
           business_description?: string | null;
           whatsapp_number?: string | null;
           logo_url?: string | null;
+          store_address?: string | null;
+          gstin?: string | null;
           is_verified?: boolean;
           subscription_tier?: "free" | "basic" | "pro";
           subscription_expires_at?: string | null;

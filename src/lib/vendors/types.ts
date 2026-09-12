@@ -12,6 +12,10 @@ export interface VendorProfile {
   businessDescription: string | null;
   whatsappNumber: string | null;
   logoUrl: string | null;
+  /** Optional, vendor-supplied free-text store/business address — never verified, never a shipping/geocoding field. */
+  storeAddress: string | null;
+  /** Optional, vendor-supplied GSTIN — display information only, never verified by AgriLand. */
+  gstin: string | null;
   /** Monetization/trust readiness field, inert in this step — see the migration. */
   isVerified: boolean;
   /** Monetization-readiness field, inert in this step. */

@@ -9,24 +9,32 @@ import {
   RESUME_PARAM_NAME,
 } from "@/lib/auth/pending-action";
 import { useBookmarks } from "@/lib/listings/bookmarks-store";
-import { getOrCreateConversationForListing } from "@/lib/messaging/actions";
+import { getOrCreateConversationForListing, getOrCreateConversationForProduct } from "@/lib/messaging/actions";
+import { useSavedProducts } from "@/lib/products/saved-products-store";
 
 /**
  * Mount on any page that can be the target of a gated action (bookmark,
- * reveal phone, contact owner, message owner). After the auth modal
- * redirects back here with `?resume=...` (see `useRequireAuth` /
- * `appendResumeParam`), this completes that action once and strips the
- * query param so a refresh or back-navigation can't repeat it.
+ * reveal phone, contact owner, message owner, save product, message
+ * vendor). After the auth modal redirects back here with `?resume=...` (see
+ * `useRequireAuth` / `appendResumeParam`), this completes that action once
+ * and strips the query param so a refresh or back-navigation can't repeat
+ * it.
  *
- * "message-owner" (auth production-readiness batch) is handled entirely
- * self-contained, unlike reveal-phone/contact-owner: it needs no
- * page-supplied callback because there's no page-specific UI to open —
- * `getOrCreateConversationForListing` + `router.push` to the resulting
- * conversation is the exact same, complete action `MessageOwnerButton`
- * itself performs, just triggered here instead. Because it navigates
- * away rather than staying on this page, it returns early — skipping the
- * param-stripping `router.replace` below, which would otherwise race
- * against (and be redundant with) leaving the page entirely.
+ * "message-owner"/"message-vendor" are handled entirely self-contained,
+ * unlike reveal-phone/contact-owner: they need no page-supplied callback
+ * because there's no page-specific UI to open —
+ * `getOrCreateConversationForListing`/`getOrCreateConversationForProduct` +
+ * `router.push` to the resulting conversation is the exact same, complete
+ * action `MessageOwnerButton`/`MessageVendorButton` themselves perform, just
+ * triggered here instead. Because they navigate away rather than staying on
+ * this page, they return early — skipping the param-stripping
+ * `router.replace` below, which would otherwise race against (and be
+ * redundant with) leaving the page entirely.
+ *
+ * "save-product" mirrors "bookmark" exactly, against the separate
+ * `useSavedProducts()` store (a product id and a listing id are both plain
+ * uuids with no reliable way to tell apart — see that store's own doc
+ * comment for why it isn't merged with `useBookmarks()`).
  */
 export function ResumePendingAction({
   onRevealPhone,
@@ -39,6 +47,7 @@ export function ResumePendingAction({
   const pathname = usePathname();
   const router = useRouter();
   const { isBookmarked, toggleBookmark } = useBookmarks();
+  const { isSaved, toggleSaved } = useSavedProducts();
   const { showToast } = useToast();
   const handledQueryRef = useRef<string | null>(null);
 
@@ -66,6 +75,22 @@ export function ResumePendingAction({
       return;
     }
 
+    if (pending.type === "message-vendor" && pending.listingSlug) {
+      const productId = pending.listingSlug;
+      getOrCreateConversationForProduct(productId)
+        .then((result) => {
+          if (result.ok) {
+            router.push(`/messages/${result.conversation.id}`);
+          } else {
+            showToast(result.message);
+          }
+        })
+        .catch((error: unknown) => {
+          showToast(error instanceof Error ? error.message : "Something went wrong.");
+        });
+      return;
+    }
+
     if (pending.type === "bookmark" && pending.listingSlug) {
       if (!isBookmarked(pending.listingSlug)) {
         toggleBookmark(pending.listingSlug)
@@ -75,6 +100,17 @@ export function ResumePendingAction({
           });
       } else {
         showToast("Saved to your properties.");
+      }
+    } else if (pending.type === "save-product" && pending.listingSlug) {
+      const productId = pending.listingSlug;
+      if (!isSaved(productId)) {
+        toggleSaved(productId)
+          .then(() => showToast("Saved to your products."))
+          .catch((error: unknown) => {
+            showToast(error instanceof Error ? error.message : "Something went wrong.");
+          });
+      } else {
+        showToast("Saved to your products.");
       }
     } else if (pending.type === "reveal-phone") {
       onRevealPhone?.();
@@ -92,6 +128,8 @@ export function ResumePendingAction({
     router,
     isBookmarked,
     toggleBookmark,
+    isSaved,
+    toggleSaved,
     showToast,
     onRevealPhone,
     onContactOwner,
