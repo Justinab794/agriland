@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 
 import { Container } from "@/components/layout/container";
 import { MessageOwnerButton } from "@/components/equipment-services/message-owner-button";
+import { ReportEquipmentServiceDialog } from "@/components/equipment-services/report-equipment-service-dialog";
 import { SaveEquipmentServiceButton } from "@/components/equipment-services/save-equipment-service-button";
 import { ProductGallery } from "@/components/products/product-gallery";
 import { Badge } from "@/components/ui/badge";
@@ -202,6 +203,15 @@ export default async function EquipmentServiceDetailPage({
               )}
             </div>
           </div>
+
+          {!isOwner && (
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+              <ReportEquipmentServiceDialog
+                equipmentServiceId={listing.id}
+                isAuthenticated={isAuthenticated}
+              />
+            </div>
+          )}
         </Container>
       </main>
     </>

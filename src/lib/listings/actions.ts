@@ -621,6 +621,9 @@ export async function updateListingAction(
   if (!listing || listing.ownerId !== user.id) {
     return rejectWithCleanup("You don't have permission to edit this listing.", newImages);
   }
+  if (await isUserSuspended(user.id)) {
+    return rejectWithCleanup("Your account is currently suspended from editing listings.", newImages);
+  }
   // Archived is this app's terminal, soft-deleted state (see archiveListing)
   // with no restore flow (out of scope for this batch) — editing it would
   // change details on a listing that can never be seen again, so it's

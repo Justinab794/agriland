@@ -520,6 +520,9 @@ export async function updateEquipmentServiceAction(
   if (!listing || listing.ownerId !== user.id) {
     return rejectWithCleanup("You don't have permission to edit this listing.", newImages);
   }
+  if (await isUserSuspended(user.id)) {
+    return rejectWithCleanup("Your account is currently suspended from editing listings.", newImages);
+  }
   if (listing.status === "archived") {
     return rejectWithCleanup("Archived listings can't be edited.", newImages);
   }

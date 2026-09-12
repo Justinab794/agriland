@@ -33,3 +33,27 @@ export async function isCurrentUserAdmin(): Promise<boolean> {
     return false;
   }
 }
+
+export type RequireAdminResult =
+  | { ok: true; adminUserId: string }
+  | { ok: false; message: string };
+
+/**
+ * Shared guard for every admin Server Action (Pre-Launch Admin Foundation)
+ * — re-verifies both sign-in and admin membership independently of
+ * whatever the calling page/UI already checked, since page-level gating is
+ * never the real security boundary. Every mutating admin action across
+ * `src/lib/admin/*.ts` calls this first, instead of re-deriving its own
+ * copy of the same two checks.
+ */
+export async function requireAdminUser(): Promise<RequireAdminResult> {
+  const user = await getAuthUser();
+  if (!user) {
+    return { ok: false, message: "You must be signed in." };
+  }
+  const isAdmin = await isCurrentUserAdmin();
+  if (!isAdmin) {
+    return { ok: false, message: "You don't have permission to do this." };
+  }
+  return { ok: true, adminUserId: user.id };
+}

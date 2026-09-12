@@ -7,7 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   dismissReportAction,
+  removeEquipmentServiceAction,
   removeListingAction,
+  removeProductAction,
   suspendUserAction,
 } from "@/lib/admin/actions";
 import type { ReportWithTarget } from "@/lib/admin/types";
@@ -61,6 +63,32 @@ function ReportRow({
     }
   }
 
+  async function handleRemoveProduct() {
+    if (!report.productId) return;
+    setPending(true);
+    const result = await removeProductAction(report.id, report.productId);
+    setPending(false);
+    if (result.ok) {
+      showToast("Product removed.");
+      onResolved();
+    } else {
+      showToast(result.message);
+    }
+  }
+
+  async function handleRemoveEquipmentService() {
+    if (!report.equipmentServiceId) return;
+    setPending(true);
+    const result = await removeEquipmentServiceAction(report.id, report.equipmentServiceId);
+    setPending(false);
+    if (result.ok) {
+      showToast("Listing removed.");
+      onResolved();
+    } else {
+      showToast(result.message);
+    }
+  }
+
   async function handleSuspendUser() {
     if (!report.reportedUserId) return;
     setPending(true);
@@ -86,10 +114,25 @@ function ReportRow({
     }
   }
 
-  const targetLabel =
-    report.targetType === "listing"
-      ? (report.listingTitle ?? "Listing (unavailable)")
-      : (report.reportedUserDisplayName ?? "AgriLand member");
+  const targetLabel = (() => {
+    switch (report.targetType) {
+      case "listing":
+        return report.listingTitle ?? "Listing (unavailable)";
+      case "product":
+        return report.productTitle ?? "Product (unavailable)";
+      case "equipment_service":
+        return report.equipmentServiceTitle ?? "Listing (unavailable)";
+      case "user":
+        return report.reportedUserDisplayName ?? "AgriLand member";
+    }
+  })();
+
+  const targetTypeLabel = {
+    listing: "Listing report",
+    product: "Product report",
+    equipment_service: "Equipment/Service report",
+    user: "User report",
+  }[report.targetType];
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border/80 px-3 py-2.5">
@@ -97,7 +140,7 @@ function ReportRow({
         <div className="min-w-0">
           <p className="truncate text-sm font-medium text-foreground">{targetLabel}</p>
           <p className="text-xs text-muted-foreground">
-            {report.targetType === "listing" ? "Listing report" : "User report"} · reported by{" "}
+            {targetTypeLabel} · reported by{" "}
             {report.reporterDisplayName ?? "an AgriLand member"} ·{" "}
             {new Date(report.createdAt).toLocaleDateString()}
           </p>
@@ -116,6 +159,28 @@ function ReportRow({
             variant="destructive"
             size="sm"
             onClick={handleRemoveListing}
+            disabled={pending}
+          >
+            Remove Listing
+          </Button>
+        )}
+        {report.targetType === "product" && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={handleRemoveProduct}
+            disabled={pending}
+          >
+            Remove Product
+          </Button>
+        )}
+        {report.targetType === "equipment_service" && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={handleRemoveEquipmentService}
             disabled={pending}
           >
             Remove Listing

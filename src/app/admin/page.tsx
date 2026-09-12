@@ -1,31 +1,46 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 
+import { AdminDashboard } from "@/components/admin/admin-dashboard";
 import { Container } from "@/components/layout/container";
-import { ReportList } from "@/components/admin/report-list";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { isCurrentUserAdmin } from "@/lib/admin/auth";
+import { getAllEquipmentServicesForAdmin } from "@/lib/admin/equipment-services";
+import { getAllListingsForAdmin } from "@/lib/admin/land";
+import { getAdminOverviewStats } from "@/lib/admin/overview";
+import { getAllProductsForAdmin } from "@/lib/admin/products";
 import { getOpenReportsWithTargets } from "@/lib/admin/queries";
+import type {
+  AdminEquipmentServiceRow,
+  AdminListingRow,
+  AdminOverviewStats,
+  AdminProductRow,
+  AdminUserRow,
+  ReportWithTarget,
+} from "@/lib/admin/types";
+import { getAllUsersForAdmin } from "@/lib/admin/users";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export const metadata: Metadata = {
-  title: "Admin — Reports",
+  title: "Admin",
 };
 
 /**
- * Reactive moderation dashboard (Phase 2F). Deliberately 404s for a
- * non-admin rather than showing an access-denied message — the panel's
- * existence isn't advertised to a random signed-in user who navigates
- * here. `isCurrentUserAdmin()` is the real security boundary; every
- * mutating action on this page independently re-checks it server-side too
- * (see `src/lib/admin/actions.ts`) — this page-level gate alone would not
- * be sufficient on its own.
+ * Compact admin dashboard (Pre-Launch Admin Foundation, Part 3) — Overview /
+ * Land / Products / Equipment & Services / Users / Reports, all in this one
+ * route (no second admin system). Deliberately 404s for a non-admin rather
+ * than showing an access-denied message — the panel's existence isn't
+ * advertised to a random signed-in user who navigates here.
+ * `isCurrentUserAdmin()` is the real security boundary; every mutating
+ * action anywhere in this dashboard independently re-checks it server-side
+ * too (see `src/lib/admin/*-actions.ts`) — this page-level gate alone is
+ * never sufficient on its own.
+ *
+ * Every data source is fetched once, in parallel, server-side via the
+ * service-role client (bypassing RLS deliberately — an admin must see
+ * every status, not just `published`) and handed down as plain props; a
+ * failure in any one of them degrades that section's tab rather than the
+ * whole page (a slow/broken Reports query shouldn't take down Land/Products
+ * moderation, and vice versa).
  */
 export default async function AdminPage() {
   const user = await getAuthUser();
@@ -38,43 +53,56 @@ export default async function AdminPage() {
     notFound();
   }
 
-  let reports: Awaited<ReturnType<typeof getOpenReportsWithTargets>> = [];
-  let loadError = false;
-  try {
-    reports = await getOpenReportsWithTargets();
-  } catch (error) {
-    console.error("AdminPage: failed to load reports", error);
-    loadError = true;
+  const [overviewResult, listingsResult, productsResult, equipmentResult, usersResult, reportsResult] =
+    await Promise.allSettled([
+      getAdminOverviewStats(),
+      getAllListingsForAdmin(),
+      getAllProductsForAdmin(),
+      getAllEquipmentServicesForAdmin(),
+      getAllUsersForAdmin(),
+      getOpenReportsWithTargets(),
+    ]);
+
+  function unwrap<T>(result: PromiseSettledResult<T>, label: string, fallback: T): T {
+    if (result.status === "fulfilled") return result.value;
+    console.error(`AdminPage: failed to load ${label}`, result.reason);
+    return fallback;
   }
+
+  const overview = unwrap<AdminOverviewStats>(overviewResult, "overview stats", {
+    totalUsers: 0,
+    activeUsers: 0,
+    suspendedUsers: 0,
+    listings: { published: 0, archived: 0, total: 0 },
+    products: { published: 0, archived: 0, total: 0 },
+    equipmentServices: { published: 0, archived: 0, total: 0 },
+    openReports: 0,
+  });
+  const listings = unwrap<AdminListingRow[]>(listingsResult, "listings", []);
+  const products = unwrap<AdminProductRow[]>(productsResult, "products", []);
+  const equipmentServices = unwrap<AdminEquipmentServiceRow[]>(equipmentResult, "equipment/services", []);
+  const users = unwrap<AdminUserRow[]>(usersResult, "users", []);
+  const reports = unwrap<ReportWithTarget[]>(reportsResult, "reports", []);
 
   return (
     <>
-      <main className="flex-1 py-8 sm:py-10">
-        <Container className="mx-auto flex max-w-3xl flex-col gap-6">
+      <main className="flex-1 py-6 sm:py-8">
+        <Container className="mx-auto flex max-w-5xl flex-col gap-4">
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Reports</h1>
-            <p className="mt-1 text-muted-foreground">Open reports awaiting review.</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Admin</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Manage listings, products, equipment & services, users, and reports.
+            </p>
           </div>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-xl">Open Reports</CardTitle>
-              <CardDescription>
-                {loadError
-                  ? "Reports are temporarily unavailable."
-                  : `${reports.length} report${reports.length === 1 ? "" : "s"} awaiting review.`}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {loadError ? (
-                <p className="text-sm text-muted-foreground">
-                  We couldn&apos;t load reports right now. Please try again shortly.
-                </p>
-              ) : (
-                <ReportList reports={reports} />
-              )}
-            </CardContent>
-          </Card>
+          <AdminDashboard
+            overview={overview}
+            listings={listings}
+            products={products}
+            equipmentServices={equipmentServices}
+            users={users}
+            reports={reports}
+          />
         </Container>
       </main>
     </>

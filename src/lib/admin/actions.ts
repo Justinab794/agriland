@@ -2,40 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 
-import { isCurrentUserAdmin } from "@/lib/admin/auth";
+import { requireAdminUser } from "@/lib/admin/auth";
 import {
   adminDismissReport,
+  adminRemoveEquipmentServiceAndResolveReport,
   adminRemoveListingAndResolveReport,
+  adminRemoveProductAndResolveReport,
   adminSuspendUserAndResolveReport,
 } from "@/lib/admin/queries";
-import { getAuthUser } from "@/lib/supabase/auth";
 
 export type AdminActionResult = { ok: true } | { ok: false; message: string };
-
-/**
- * Every admin Server Action calls this first — independent of whatever the
- * UI shows or hides. `/admin` returning 404 for non-admins is not the
- * security boundary; this check, run again on every mutating request, is.
- */
-async function requireAdmin(): Promise<
-  { ok: true; adminUserId: string } | { ok: false; message: string }
-> {
-  const user = await getAuthUser();
-  if (!user) {
-    return { ok: false, message: "You must be signed in." };
-  }
-  const isAdmin = await isCurrentUserAdmin();
-  if (!isAdmin) {
-    return { ok: false, message: "You don't have permission to do this." };
-  }
-  return { ok: true, adminUserId: user.id };
-}
 
 export async function removeListingAction(
   reportId: string,
   listingId: string,
 ): Promise<AdminActionResult> {
-  const auth = await requireAdmin();
+  const auth = await requireAdminUser();
   if (!auth.ok) return auth;
 
   try {
@@ -49,11 +31,47 @@ export async function removeListingAction(
   return { ok: true };
 }
 
+export async function removeProductAction(
+  reportId: string,
+  productId: string,
+): Promise<AdminActionResult> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) return auth;
+
+  try {
+    await adminRemoveProductAndResolveReport(reportId, productId, auth.adminUserId);
+  } catch (error) {
+    console.error("removeProductAction failed", error);
+    return { ok: false, message: "Couldn't remove this product. Please try again." };
+  }
+
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
+export async function removeEquipmentServiceAction(
+  reportId: string,
+  equipmentServiceId: string,
+): Promise<AdminActionResult> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) return auth;
+
+  try {
+    await adminRemoveEquipmentServiceAndResolveReport(reportId, equipmentServiceId, auth.adminUserId);
+  } catch (error) {
+    console.error("removeEquipmentServiceAction failed", error);
+    return { ok: false, message: "Couldn't remove this listing. Please try again." };
+  }
+
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
 export async function suspendUserAction(
   reportId: string,
   userId: string,
 ): Promise<AdminActionResult> {
-  const auth = await requireAdmin();
+  const auth = await requireAdminUser();
   if (!auth.ok) return auth;
 
   try {
@@ -68,7 +86,7 @@ export async function suspendUserAction(
 }
 
 export async function dismissReportAction(reportId: string): Promise<AdminActionResult> {
-  const auth = await requireAdmin();
+  const auth = await requireAdminUser();
   if (!auth.ok) return auth;
 
   try {

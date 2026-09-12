@@ -1,11 +1,11 @@
 /**
  * Hand-written mirror of the schema across every migration in
  * `supabase/migrations/`, most recently
- * `20260912000000_create_equipment_services_foundation.sql` — that
- * migration has NOT been applied to the live project yet (see its own
- * header comment); this file is kept ahead of the live schema so the
- * application code type-checks against the schema the migration will
- * create once it's run manually in the Supabase SQL Editor.
+ * `20260913010000_extend_reports_targets.sql` — that migration (and
+ * `20260913000000_grant_service_role_privileges.sql`) have NOT been
+ * applied to the live project yet; this file is kept ahead of the live
+ * schema so the application code type-checks against the schema those
+ * migrations will create once run manually in the Supabase SQL Editor.
  *
  * Normally this file would be generated with
  * `supabase gen types typescript --linked` once the project is linked via
@@ -251,8 +251,10 @@ export type Database = {
         Row: {
           id: string;
           reporter_id: string;
-          target_type: "listing" | "user";
+          target_type: "listing" | "product" | "equipment_service" | "user";
           listing_id: string | null;
+          product_id: string | null;
+          equipment_service_id: string | null;
           reported_user_id: string | null;
           reason: string;
           status: "open" | "resolved" | "dismissed";
@@ -263,8 +265,10 @@ export type Database = {
         Insert: {
           id?: string;
           reporter_id: string;
-          target_type: "listing" | "user";
+          target_type: "listing" | "product" | "equipment_service" | "user";
           listing_id?: string | null;
+          product_id?: string | null;
+          equipment_service_id?: string | null;
           reported_user_id?: string | null;
           reason: string;
           status?: "open" | "resolved" | "dismissed";
@@ -275,8 +279,10 @@ export type Database = {
         Update: {
           id?: string;
           reporter_id?: string;
-          target_type?: "listing" | "user";
+          target_type?: "listing" | "product" | "equipment_service" | "user";
           listing_id?: string | null;
+          product_id?: string | null;
+          equipment_service_id?: string | null;
           reported_user_id?: string | null;
           reason?: string;
           status?: "open" | "resolved" | "dismissed";

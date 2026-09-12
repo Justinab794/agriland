@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { MessageVendorButton } from "@/components/products/message-vendor-button";
 import { ProductGallery } from "@/components/products/product-gallery";
+import { ReportProductDialog } from "@/components/products/report-product-dialog";
 import { SaveProductButton } from "@/components/products/save-product-button";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -215,6 +216,12 @@ export default async function ProductDetailPage({
               )}
             </div>
           </div>
+
+          {!isVendor && (
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+              <ReportProductDialog productId={product.id} isAuthenticated={isAuthenticated} />
+            </div>
+          )}
         </Container>
       </main>
     </>

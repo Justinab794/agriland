@@ -27,6 +27,8 @@ function mapReportRow(row: ReportRow): Report {
     reporterId: row.reporter_id,
     targetType: row.target_type,
     listingId: row.listing_id,
+    productId: row.product_id,
+    equipmentServiceId: row.equipment_service_id,
     reportedUserId: row.reported_user_id,
     reason: row.reason,
     status: row.status,
@@ -42,6 +44,29 @@ async function getListingTitlesById(
 ): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
   const { data, error } = await admin.from("listings").select("id, title").in("id", listingIds);
+  if (error) throw error;
+  return new Map(data.map((row) => [row.id, row.title]));
+}
+
+async function getProductTitlesById(
+  admin: AdminClient,
+  productIds: string[],
+): Promise<Map<string, string>> {
+  if (productIds.length === 0) return new Map();
+  const { data, error } = await admin.from("products").select("id, title").in("id", productIds);
+  if (error) throw error;
+  return new Map(data.map((row) => [row.id, row.title]));
+}
+
+async function getEquipmentServiceTitlesById(
+  admin: AdminClient,
+  listingIds: string[],
+): Promise<Map<string, string>> {
+  if (listingIds.length === 0) return new Map();
+  const { data, error } = await admin
+    .from("equipment_services")
+    .select("id, title")
+    .in("id", listingIds);
   if (error) throw error;
   return new Map(data.map((row) => [row.id, row.title]));
 }
@@ -84,6 +109,16 @@ export async function getOpenReportsWithTargets(): Promise<ReportWithTarget[]> {
   const listingIds = Array.from(
     new Set(reportRows.filter((row) => row.listing_id).map((row) => row.listing_id as string)),
   );
+  const productIds = Array.from(
+    new Set(reportRows.filter((row) => row.product_id).map((row) => row.product_id as string)),
+  );
+  const equipmentServiceIds = Array.from(
+    new Set(
+      reportRows
+        .filter((row) => row.equipment_service_id)
+        .map((row) => row.equipment_service_id as string),
+    ),
+  );
   const profileIds = Array.from(
     new Set([
       ...reportRows.map((row) => row.reporter_id),
@@ -93,16 +128,23 @@ export async function getOpenReportsWithTargets(): Promise<ReportWithTarget[]> {
     ]),
   );
 
-  const [listingTitleById, displayNameById] = await Promise.all([
-    getListingTitlesById(admin, listingIds),
-    getProfileDisplayNamesById(admin, profileIds),
-  ]);
+  const [listingTitleById, productTitleById, equipmentServiceTitleById, displayNameById] =
+    await Promise.all([
+      getListingTitlesById(admin, listingIds),
+      getProductTitlesById(admin, productIds),
+      getEquipmentServiceTitlesById(admin, equipmentServiceIds),
+      getProfileDisplayNamesById(admin, profileIds),
+    ]);
 
   return reportRows.map((row) => {
     const report = mapReportRow(row);
     return {
       ...report,
       listingTitle: report.listingId ? (listingTitleById.get(report.listingId) ?? null) : null,
+      productTitle: report.productId ? (productTitleById.get(report.productId) ?? null) : null,
+      equipmentServiceTitle: report.equipmentServiceId
+        ? (equipmentServiceTitleById.get(report.equipmentServiceId) ?? null)
+        : null,
       reportedUserDisplayName: report.reportedUserId
         ? (displayNameById.get(report.reportedUserId) ?? null)
         : null,
@@ -128,6 +170,56 @@ export async function adminRemoveListingAndResolveReport(
     .from("listings")
     .update({ status: "rejected" })
     .eq("id", listingId);
+  if (listingError) throw listingError;
+
+  const { error: reportError } = await admin
+    .from("reports")
+    .update({ status: "resolved", resolved_at: new Date().toISOString(), resolved_by: adminUserId })
+    .eq("id", reportId);
+  if (reportError) throw reportError;
+}
+
+/**
+ * Admin-only: sets a product's status to `rejected` (same moderation-hide
+ * semantics as `adminRemoveListingAndResolveReport`) and resolves the
+ * report in one operation.
+ */
+export async function adminRemoveProductAndResolveReport(
+  reportId: string,
+  productId: string,
+  adminUserId: string,
+): Promise<void> {
+  const admin = createAdminClient();
+
+  const { error: productError } = await admin
+    .from("products")
+    .update({ status: "rejected" })
+    .eq("id", productId);
+  if (productError) throw productError;
+
+  const { error: reportError } = await admin
+    .from("reports")
+    .update({ status: "resolved", resolved_at: new Date().toISOString(), resolved_by: adminUserId })
+    .eq("id", reportId);
+  if (reportError) throw reportError;
+}
+
+/**
+ * Admin-only: sets an equipment/service listing's status to `rejected`
+ * (same moderation-hide semantics as `adminRemoveListingAndResolveReport`)
+ * and resolves the report in one operation.
+ */
+export async function adminRemoveEquipmentServiceAndResolveReport(
+  reportId: string,
+  equipmentServiceId: string,
+  adminUserId: string,
+): Promise<void> {
+  const admin = createAdminClient();
+
+  const { error: listingError } = await admin
+    .from("equipment_services")
+    .update({ status: "rejected" })
+    .eq("id", equipmentServiceId);
   if (listingError) throw listingError;
 
   const { error: reportError } = await admin

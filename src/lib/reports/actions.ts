@@ -65,6 +65,77 @@ export async function createListingReportAction(
   return { status: "success", message: "Thanks — your report has been submitted for review." };
 }
 
+/** Reports a product — mirrors `createListingReportAction` exactly, for `target_type: "product"`. */
+export async function createProductReportAction(
+  _prevState: CreateReportActionState,
+  formData: FormData,
+): Promise<CreateReportActionState> {
+  const user = await getAuthUser();
+  if (!user) {
+    return errorState("You must be signed in to report a product.");
+  }
+
+  const productId = readString(formData, "productId");
+  const reason = readString(formData, "reason");
+
+  if (!productId) {
+    return errorState("Missing product.");
+  }
+  if (reason.length < MIN_REASON_LENGTH || reason.length > MAX_REASON_LENGTH) {
+    return errorState("Enter a reason for this report.");
+  }
+
+  try {
+    await createReport({ reporterId: user.id, targetType: "product", productId, reason });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return errorState("You've already reported this product.");
+    }
+    console.error("createProductReportAction failed", error);
+    return errorState("Something went wrong submitting your report. Please try again.");
+  }
+
+  return { status: "success", message: "Thanks — your report has been submitted for review." };
+}
+
+/** Reports an equipment/service listing — mirrors `createListingReportAction` exactly, for `target_type: "equipment_service"`. */
+export async function createEquipmentServiceReportAction(
+  _prevState: CreateReportActionState,
+  formData: FormData,
+): Promise<CreateReportActionState> {
+  const user = await getAuthUser();
+  if (!user) {
+    return errorState("You must be signed in to report a listing.");
+  }
+
+  const equipmentServiceId = readString(formData, "equipmentServiceId");
+  const reason = readString(formData, "reason");
+
+  if (!equipmentServiceId) {
+    return errorState("Missing listing.");
+  }
+  if (reason.length < MIN_REASON_LENGTH || reason.length > MAX_REASON_LENGTH) {
+    return errorState("Enter a reason for this report.");
+  }
+
+  try {
+    await createReport({
+      reporterId: user.id,
+      targetType: "equipment_service",
+      equipmentServiceId,
+      reason,
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      return errorState("You've already reported this listing.");
+    }
+    console.error("createEquipmentServiceReportAction failed", error);
+    return errorState("Something went wrong submitting your report. Please try again.");
+  }
+
+  return { status: "success", message: "Thanks — your report has been submitted for review." };
+}
+
 /** Reports a user (currently only reachable by reporting an enquiry's sender — see `ReportSenderButton`). */
 export async function createUserReportAction(
   _prevState: CreateReportActionState,

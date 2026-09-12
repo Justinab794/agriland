@@ -557,6 +557,9 @@ export async function updateProductAction(
   if (!product || product.vendorId !== user.id) {
     return rejectWithCleanup("You don't have permission to edit this product.", newImages);
   }
+  if (await isUserSuspended(user.id)) {
+    return rejectWithCleanup("Your account is currently suspended from editing products.", newImages);
+  }
   if (product.status === "archived") {
     return rejectWithCleanup("Archived products can't be edited.", newImages);
   }

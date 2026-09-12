@@ -1,5 +1,6 @@
 "use server";
 
+import { isUserSuspended } from "@/lib/admin/queries";
 import type {
   DeleteMessageResult,
   GetOrCreateConversationResult,
@@ -220,6 +221,9 @@ export async function sendMessage(
   const user = await getAuthUser();
   if (!user) {
     return { ok: false, message: "You must be signed in to send a message." };
+  }
+  if (await isUserSuspended(user.id)) {
+    return { ok: false, message: "Your account is currently suspended from sending messages." };
   }
 
   const trimmedBody = body.trim();
