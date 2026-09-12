@@ -8,6 +8,7 @@ import {
   ListChecks,
   Menu,
   MessageCircle,
+  Newspaper,
   Package,
   ShieldCheck,
   Sprout,
@@ -44,6 +45,7 @@ const NAV_LINKS = [
   { label: "Lease Land", href: "/listings?dealType=lease" },
   { label: "Agricultural Products", href: "/products" },
   { label: "Equipment & Services", href: "/equipment-services" },
+  { label: "Agri News & Tips", href: "/news" },
 ];
 
 const DESKTOP_NAV_LINK_CLASS =
@@ -319,6 +321,19 @@ export function HeaderShell({
               >
                 <Wrench className="size-4 shrink-0" aria-hidden="true" />
                 Equipment & Services
+              </Link>
+              <Link
+                href="/news"
+                onClick={() => setMenuOpen(false)}
+                aria-current={isActivePath("/news") ? "page" : undefined}
+                className={cn(
+                  MOBILE_NAV_LINK_CLASS,
+                  "flex items-center gap-2",
+                  isActivePath("/news") && activeNavClass,
+                )}
+              >
+                <Newspaper className="size-4 shrink-0" aria-hidden="true" />
+                Agri News & Tips
               </Link>
               <button
                 type="button"
