@@ -263,9 +263,9 @@ export async function updateUserPassword(
 /**
  * Phone duplicate-account batch: for signup mode only, an existence
  * pre-check runs before the real signup OTP is sent, so an already-registered
- * number gets a distinguishing message instead of just silently receiving
- * another OTP (see `PhoneAuthForm`'s doc comment for the full explanation of
- * why this needs a real request rather than a side-effect-free check).
+ * number gets a distinguishing message instead of a plain, unlabeled OTP
+ * (see `PhoneAuthForm`'s doc comment for the full explanation of why this
+ * needs a real request rather than a side-effect-free check).
  *
  * The pre-check is exactly `signInWithOtp({ phone, shouldCreateUser: false
  * })` — the same call phone LOGIN already makes unconditionally. Per
@@ -275,13 +275,20 @@ export async function updateUserPassword(
  *   relies on — in which case this is a genuinely new number: fall through
  *   to the real signup send (`shouldCreateUser: true`), which creates the
  *   account and sends the actual signup OTP; or
- * - succeeds when an account already exists — but this necessarily DOES
- *   dispatch a real OTP to that existing account as an unavoidable side
- *   effect (GoTrue's phone/OTP endpoint has no side-effect-free way to
- *   test existence — this is the same anti-enumeration design that keeps
- *   phone existence from being queryable at all). That OTP is never shown
- *   or acted on here; the UI tells the visitor to log in instead, and a
- *   fresh "Send OTP" from the login tab issues its own new code.
+ * - succeeds when an account already exists — and this pre-check call IS
+ *   the one and only OTP dispatch in that case: it necessarily sends a
+ *   real, verifiable login OTP to that existing account as an unavoidable
+ *   side effect of the check itself (GoTrue's phone/OTP endpoint has no
+ *   side-effect-free way to test existence). This function deliberately
+ *   does NOT then also call the real signup send below — that would be
+ *   the actual second, unnecessary OTP. Instead it returns
+ *   `"phone-existing-account"` carrying that same `phone`, and
+ *   `PhoneAuthForm` shows the normal OTP-entry step for it (with
+ *   clarifying copy) exactly as it would for a plain `"success"` — the
+ *   code the pre-check just sent is what gets verified by the existing,
+ *   unmodified `verifyPhoneOtp` below (Supabase's `type: "sms"` verifies
+ *   an SMS OTP "during sign-up or sign-in" per its own docs; it does not
+ *   care which call produced the code).
  *
  * Any OTHER pre-check error (rate limit, invalid phone, disabled SMS
  * provider) is surfaced immediately rather than retried, so a broken send
@@ -309,7 +316,8 @@ export async function sendPhoneOtp(
     if (!probe.error) {
       return {
         status: "phone-existing-account",
-        message: "This mobile number is already registered.",
+        message:
+          "This number is already linked to an AgriLand account. We've sent an OTP to this number to log you in.",
         phone,
       };
     }

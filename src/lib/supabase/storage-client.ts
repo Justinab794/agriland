@@ -128,3 +128,50 @@ export async function deleteAvatarObjectFromBrowser(path: string): Promise<void>
     // not worth failing the user-facing action over.
   }
 }
+
+/**
+ * Browser-side counterpart for the `product-images` Storage bucket (see
+ * supabase/migrations/20260829000000_create_agri_products_foundation.sql) —
+ * same client-side-upload reasoning and path convention as
+ * `uploadListingImageFromBrowser` above (`{vendorId}/{productId}/{index}-{random}.{ext}`).
+ * RLS on `storage.objects` (own top-level folder only, keyed by
+ * `auth.uid()`) is the real authorization boundary, exactly as for listing
+ * images — never anything this file or its caller asserts.
+ */
+const PRODUCT_IMAGES_BUCKET = "product-images";
+
+export interface UploadedProductImage {
+  path: string;
+  publicUrl: string;
+}
+
+/** Uploads one product image to `{vendorId}/{productId}/{index}-{random}.{ext}` — same path convention as `uploadListingImageFromBrowser`. Throws on failure; the caller (`list-product-form.tsx`) decides how to handle a partial multi-image upload failure. */
+export async function uploadProductImageFromBrowser(
+  vendorId: string,
+  productId: string,
+  index: number,
+  file: File,
+): Promise<UploadedProductImage> {
+  const supabase = createClient();
+  const path = `${vendorId}/${productId}/${index}-${generateUUID()}.${safeExtension(file.name)}`;
+
+  const { error } = await supabase.storage
+    .from(PRODUCT_IMAGES_BUCKET)
+    .upload(path, file, { contentType: file.type, upsert: false });
+
+  if (error) throw error;
+
+  const { data } = supabase.storage.from(PRODUCT_IMAGES_BUCKET).getPublicUrl(path);
+  return { path, publicUrl: data.publicUrl };
+}
+
+/** Best-effort cleanup — same reasoning as `deleteListingImageObjectFromBrowser`. */
+export async function deleteProductImageObjectFromBrowser(path: string): Promise<void> {
+  try {
+    const supabase = createClient();
+    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}

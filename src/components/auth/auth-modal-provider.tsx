@@ -49,15 +49,11 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
   // every fresh `openAuthModal()` call so a stale email never leaks into an
   // unrelated later modal open.
   const [emailHint, setEmailHint] = useState("");
-  // Same idea, for the phone tab's "already registered" notice (phone
-  // duplicate-account batch) — see `PhoneAuthForm`'s doc comment.
-  const [phoneHint, setPhoneHint] = useState("");
 
   const openAuthModal = useCallback(
     (options: OpenAuthModalOptions = {}) => {
       setMode(options.mode ?? "login");
       setEmailHint("");
-      setPhoneHint("");
       setRedirectTo(
         options.redirectTo ??
           (options.pendingAction
@@ -69,13 +65,8 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
     [pathname],
   );
 
-  // `phone` is optional and unused by `EmailAuthForm`'s existing call sites
-  // (`onSwitchToLogin(email)`) — widening this signature doesn't change
-  // email's behavior at all, it only gives `PhoneAuthForm` a way to also
-  // pass a hint through the same mechanism.
-  const handleSwitchToLogin = useCallback((email: string, phone?: string) => {
+  const handleSwitchToLogin = useCallback((email: string) => {
     setEmailHint(email);
-    setPhoneHint(phone ?? "");
     setMode("login");
   }, []);
 
@@ -89,7 +80,6 @@ export function AuthModalProvider({ children }: { children: ReactNode }) {
         onModeChange={setMode}
         redirectTo={redirectTo}
         emailHint={emailHint}
-        phoneHint={phoneHint}
         onSwitchToLogin={handleSwitchToLogin}
       />
     </AuthModalContext.Provider>

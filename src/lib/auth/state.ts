@@ -17,12 +17,18 @@
  * - `"phone-existing-account"` — `sendPhoneOtp` (signup mode) detected,
  *   via a `shouldCreateUser: false` pre-check against the same `/otp`
  *   endpoint phone LOGIN already uses, that this phone number already has
- *   an account. Carries `phone` for the same "don't make them retype it"
- *   reason `email` is carried above. Kept as its own status (rather than
- *   reusing `"existing-account"`) so the shared email flow's `email`-typed
- *   field never has to become a phone-or-email union — see
- *   `PhoneAuthForm`'s own doc comment for why this can't be detected
- *   without Supabase sending a real OTP as a side effect.
+ *   an account. That pre-check necessarily dispatches a real OTP to the
+ *   number as an unavoidable side effect (see `sendPhoneOtp`'s doc
+ *   comment) — so unlike email's `"existing-account"` (a true dead end,
+ *   no email sent), this status is NOT a dead end: `PhoneAuthForm` treats
+ *   it exactly like `"success"` for the purpose of showing the OTP-entry
+ *   step (that real OTP is what gets verified), just with different,
+ *   clearer copy explaining it's for logging into an existing account.
+ *   Carries `phone` purely for display in that copy/step, not for
+ *   carrying across a tab switch — there is no tab switch in this flow.
+ *   Kept as its own status (rather than reusing `"existing-account"`) so
+ *   the shared email flow's `email`-typed field never has to become a
+ *   phone-or-email union.
  *
  * One shared union (not a separate type per action) so `EmailAuthForm`'s
  * single `useActionState` — which switches between `signUpWithEmail` and

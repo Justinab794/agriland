@@ -37,11 +37,15 @@ const LocationPickerMap = dynamic(
 function LocationPickerDialogBody({
   initialLatitude,
   initialLongitude,
+  title,
+  description,
   onConfirm,
   onCancel,
 }: {
   initialLatitude: number | null;
   initialLongitude: number | null;
+  title: string;
+  description: string;
   onConfirm: (latitude: number, longitude: number) => void;
   onCancel: () => void;
 }) {
@@ -59,11 +63,8 @@ function LocationPickerDialogBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>Select property location</DialogTitle>
-        <DialogDescription>
-          Tap the map to place a pin at the property, or use your current location. Nothing is
-          saved until you confirm.
-        </DialogDescription>
+        <DialogTitle>{title}</DialogTitle>
+        <DialogDescription>{description}</DialogDescription>
       </DialogHeader>
 
       <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -92,18 +93,28 @@ function LocationPickerDialogBody({
   );
 }
 
-/** The map picker for "List Your Land" (Phase 3F-B). */
+/**
+ * The map picker for "List Your Land" (Phase 3F-B), reused as-is by "List
+ * Your Product" (Agri Products & Prices, Step 3) via the optional
+ * `title`/`description` props below — both default to the exact original
+ * land-listing copy, so this is a non-breaking addition: every existing
+ * caller that doesn't pass them keeps behaving exactly as before.
+ */
 export function LocationPickerDialog({
   open,
   onOpenChange,
   initialLatitude,
   initialLongitude,
+  title = "Select property location",
+  description = "Tap the map to place a pin at the property, or use your current location. Nothing is saved until you confirm.",
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialLatitude: number | null;
   initialLongitude: number | null;
+  title?: string;
+  description?: string;
   onConfirm: (latitude: number, longitude: number) => void;
 }) {
   return (
@@ -113,6 +124,8 @@ export function LocationPickerDialog({
           <LocationPickerDialogBody
             initialLatitude={initialLatitude}
             initialLongitude={initialLongitude}
+            title={title}
+            description={description}
             onConfirm={(latitude, longitude) => {
               onConfirm(latitude, longitude);
               onOpenChange(false);

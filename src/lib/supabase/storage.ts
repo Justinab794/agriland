@@ -81,3 +81,24 @@ export function avatarPathFromUrl(imageUrl: string): string | null {
   const path = imageUrl.slice(index + marker.length);
   return path || null;
 }
+
+/**
+ * Server-side helper for the `product-images` Storage bucket (see
+ * supabase/migrations/20260829000000_create_agri_products_foundation.sql) —
+ * same shape as the `listing-images` helpers above: uploads happen
+ * client-side (see storage-client.ts), this file only ever needs to delete
+ * objects server-side, for orphan cleanup after a product/`product_images`
+ * write fails partway through (see `src/lib/products/actions.ts`).
+ */
+const PRODUCT_IMAGES_BUCKET = "product-images";
+
+/** Best-effort cleanup — same reasoning as `deleteListingImageObject`. */
+export async function deleteProductImageObject(path: string): Promise<void> {
+  try {
+    const supabase = await createClient();
+    await supabase.storage.from(PRODUCT_IMAGES_BUCKET).remove([path]);
+  } catch {
+    // Best effort — an orphaned Storage object is a minor cleanup task,
+    // not worth failing the user-facing action over.
+  }
+}

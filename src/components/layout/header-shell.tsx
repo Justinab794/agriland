@@ -8,6 +8,7 @@ import {
   ListChecks,
   Menu,
   MessageCircle,
+  Package,
   ShieldCheck,
   Sprout,
   Store,
@@ -167,6 +168,19 @@ export function HeaderShell({
             <Sprout className="size-4" aria-hidden="true" />
             List Your Land
           </ListYourLandCta>
+          {/* Secondary, unaccented CTA (Agri Products & Prices, Step 3) —
+              deliberately plain nav-link styling, not a second bordered
+              button, so "List Your Land" stays the one visually emphasized
+              CTA in this row. */}
+          <button
+            type="button"
+            onClick={() =>
+              requireAuth(isAuthenticated, () => router.push("/list-product"), undefined, "/list-product")
+            }
+            className={DESKTOP_NAV_LINK_CLASS}
+          >
+            List Your Product
+          </button>
         </nav>
 
         {/* Desktop auth controls */}
@@ -369,6 +383,23 @@ export function HeaderShell({
               >
                 <Sprout className="size-4 shrink-0" aria-hidden="true" />
                 List Your Land
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  closeMenuThen(() =>
+                    requireAuth(
+                      isAuthenticated,
+                      () => router.push("/list-product"),
+                      undefined,
+                      "/list-product",
+                    ),
+                  )
+                }
+                className={cn(MOBILE_NAV_LINK_CLASS, "flex items-center gap-2 text-left")}
+              >
+                <Package className="size-4 shrink-0" aria-hidden="true" />
+                List Your Product
               </button>
 
               <Separator className="my-1" />

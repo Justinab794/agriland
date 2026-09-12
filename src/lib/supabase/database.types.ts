@@ -1,12 +1,17 @@
 /**
- * Hand-written mirror of the schema in
- * `supabase/migrations/20260820120000_create_listings_and_listing_images.sql`.
+ * Hand-written mirror of the schema across every migration in
+ * `supabase/migrations/`, most recently
+ * `20260829000000_create_agri_products_foundation.sql`.
  *
  * Normally this file would be generated with
  * `supabase gen types typescript --linked` once the project is linked via
- * the Supabase CLI. That hasn't happened yet in this environment (no CLI
- * link/project ref configured), so it's maintained by hand for now — keep it
- * in sync with the migration until a `gen types` step replaces it.
+ * the Supabase CLI. That still hasn't happened in this environment (no CLI
+ * link/project ref/access token configured here — confirmed again while
+ * updating this file: `supabase gen types typescript --linked` still fails
+ * with `LegacyProjectNotLinkedError` even though the migration itself has
+ * been applied to the live project), so it's maintained by hand for now —
+ * keep it in sync with the migrations until a real `gen types` step
+ * replaces it.
  */
 
 export type Database = {
@@ -276,6 +281,195 @@ export type Database = {
           created_at?: string;
         };
       };
+      product_categories: {
+        Relationships: [];
+        Row: {
+          id: string;
+          slug: string;
+          name: string;
+          sort_order: number;
+          is_active: boolean;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          name: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          slug?: string;
+          name?: string;
+          sort_order?: number;
+          is_active?: boolean;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      products: {
+        Relationships: [];
+        Row: {
+          id: string;
+          vendor_id: string;
+          category_id: string;
+          title: string;
+          description: string;
+          brand: string | null;
+          is_organic: boolean | null;
+          price: number;
+          price_unit: "per_unit" | "per_kg" | "per_quintal" | "per_litre" | "total";
+          unit_label: string | null;
+          quantity_available: number | null;
+          state: string;
+          district: string;
+          village: string | null;
+          locality: string | null;
+          latitude: number | null;
+          longitude: number | null;
+          status: "draft" | "pending" | "published" | "rejected" | "archived";
+          availability: "in_stock" | "out_of_stock" | "made_to_order" | "seasonal";
+          featured_until: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          vendor_id: string;
+          category_id: string;
+          title: string;
+          description?: string;
+          brand?: string | null;
+          is_organic?: boolean | null;
+          price: number;
+          price_unit?: "per_unit" | "per_kg" | "per_quintal" | "per_litre" | "total";
+          unit_label?: string | null;
+          quantity_available?: number | null;
+          state: string;
+          district: string;
+          village?: string | null;
+          locality?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
+          status?: "draft" | "pending" | "published" | "rejected" | "archived";
+          availability?: "in_stock" | "out_of_stock" | "made_to_order" | "seasonal";
+          featured_until?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          vendor_id?: string;
+          category_id?: string;
+          title?: string;
+          description?: string;
+          brand?: string | null;
+          is_organic?: boolean | null;
+          price?: number;
+          price_unit?: "per_unit" | "per_kg" | "per_quintal" | "per_litre" | "total";
+          unit_label?: string | null;
+          quantity_available?: number | null;
+          state?: string;
+          district?: string;
+          village?: string | null;
+          locality?: string | null;
+          latitude?: number | null;
+          longitude?: number | null;
+          status?: "draft" | "pending" | "published" | "rejected" | "archived";
+          availability?: "in_stock" | "out_of_stock" | "made_to_order" | "seasonal";
+          featured_until?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      product_images: {
+        Relationships: [];
+        Row: {
+          id: string;
+          product_id: string;
+          image_url: string;
+          sort_order: number;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          product_id: string;
+          image_url: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          product_id?: string;
+          image_url?: string;
+          sort_order?: number;
+          created_at?: string;
+        };
+      };
+      vendor_profiles: {
+        Relationships: [];
+        Row: {
+          id: string;
+          business_name: string | null;
+          business_description: string | null;
+          whatsapp_number: string | null;
+          logo_url: string | null;
+          is_verified: boolean;
+          subscription_tier: "free" | "basic" | "pro";
+          subscription_expires_at: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          business_name?: string | null;
+          business_description?: string | null;
+          whatsapp_number?: string | null;
+          logo_url?: string | null;
+          is_verified?: boolean;
+          subscription_tier?: "free" | "basic" | "pro";
+          subscription_expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          business_name?: string | null;
+          business_description?: string | null;
+          whatsapp_number?: string | null;
+          logo_url?: string | null;
+          is_verified?: boolean;
+          subscription_tier?: "free" | "basic" | "pro";
+          subscription_expires_at?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+      };
+      saved_products: {
+        Relationships: [];
+        Row: {
+          id: string;
+          user_id: string;
+          product_id: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          product_id: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          product_id?: string;
+          created_at?: string;
+        };
+      };
       conversations: {
         Relationships: [];
         Row: {
@@ -313,6 +507,7 @@ export type Database = {
           created_at: string;
           read_at: string | null;
           listing_id: string | null;
+          product_id: string | null;
         };
         Insert: {
           id?: string;
@@ -322,6 +517,7 @@ export type Database = {
           created_at?: string;
           read_at?: string | null;
           listing_id?: string | null;
+          product_id?: string | null;
         };
         Update: {
           id?: string;
@@ -331,6 +527,7 @@ export type Database = {
           created_at?: string;
           read_at?: string | null;
           listing_id?: string | null;
+          product_id?: string | null;
         };
       };
     };
