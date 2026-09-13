@@ -264,9 +264,40 @@ export interface ListingRecordWithImages extends ListingRecord {
  * every real listing.
  */
 
-/** Escapes PostgREST's `ilike` wildcards so a literal "%" or "_" in a search term can't widen the match. */
+/**
+ * Escapes a user-entered search term for safe embedding inside a raw
+ * PostgREST `.or()` filter string (used by `getListingSuggestions` and
+ * `searchPublishedListings` below). Two independent escaping layers,
+ * applied in this order (innermost first) — every call site must also
+ * wrap the *result* in double quotes (see `"%${escaped}%"` below); this
+ * function only escapes the value, it doesn't add the quotes itself:
+ *
+ *  1. ILIKE pattern escaping — a literal "\", "%", or "_" in the term
+ *     must not be treated as Postgres's own LIKE/ILIKE escape character
+ *     or wildcards, so each becomes "\\", "\%", "\_" respectively.
+ *  2. PostgREST reserved-character escaping — postgrest-js's own
+ *     `.or()` docs warn its argument is "used as-is" with no built-in
+ *     sanitization. Its filter mini-language treats "," as a condition
+ *     separator and "()" (also "." and ":") as syntax, so a value
+ *     containing them must be wrapped in double quotes to be treated as
+ *     one literal string — and *inside* those quotes, a literal `"`
+ *     becomes `\"` and a literal `\` becomes `\\` (PostgREST's own
+ *     documented reserved-character escaping). This step runs after
+ *     step 1 so the backslashes ILIKE-escaping just introduced are
+ *     themselves correctly re-escaped for this outer quoted context —
+ *     e.g. a literal "%" round-trips as `\%` → `\\%` → (PostgREST
+ *     unescapes the quoted value) → `\%` → (ILIKE unescapes its pattern)
+ *     → literal "%", with no step able to reinterpret the other's
+ *     escape sequences.
+ *
+ * Wrapping every value in quotes unconditionally (not just when it
+ * contains a reserved character) is deliberate: it's simpler and safer
+ * than conditionally deciding when quoting is needed, and quoting an
+ * already-plain value changes nothing about what it matches.
+ */
 function escapeIlikeTerm(term: string): string {
-  return term.replace(/[%_]/g, (char) => `\\${char}`);
+  const likeEscaped = term.replace(/[\\%_]/g, (char) => `\\${char}`);
+  return likeEscaped.replace(/[\\"]/g, (char) => `\\${char}`);
 }
 
 export interface ListingSuggestionRow {
@@ -298,7 +329,7 @@ export async function getListingSuggestions(
     .select("id, title, crop_type, village, locality, district, state")
     .eq("status", "published")
     .or(
-      `title.ilike.%${escaped}%,crop_type.ilike.%${escaped}%,village.ilike.%${escaped}%,locality.ilike.%${escaped}%`,
+      `title.ilike."%${escaped}%",crop_type.ilike."%${escaped}%",village.ilike."%${escaped}%",locality.ilike."%${escaped}%"`,
     )
     .limit(limit);
   if (error) throw error;
@@ -339,7 +370,7 @@ export async function searchPublishedListings(
   if (filters.query) {
     const term = escapeIlikeTerm(filters.query);
     query = query.or(
-      `title.ilike.%${term}%,description.ilike.%${term}%,state.ilike.%${term}%,district.ilike.%${term}%`,
+      `title.ilike."%${term}%",description.ilike."%${term}%",state.ilike."%${term}%",district.ilike."%${term}%"`,
     );
   }
 
