@@ -1,61 +1,61 @@
-import { Newspaper, Sprout, Tags, Tractor, type LucideIcon } from "lucide-react";
+import { Leaf, Newspaper, Sprout, Tractor, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-
-import { cn } from "@/lib/utils";
 
 interface CategoryShortcut {
   icon: LucideIcon;
   label: string;
+  caption: string;
   href: string;
 }
 
 /**
- * Homepage category shortcuts. All four are now real functionality (link
- * straight to `/listings`/`/products`/`/equipment-services`/`/news`
- * respectively, and get the primary green treatment as active categories)
- * — there is no remaining "coming soon" placeholder tile.
+ * Homepage category shortcuts — rebuilt to match reference-image-2's own
+ * four cards exactly: same order (Land, Equipment, Products, News — not
+ * the previous Land/Products/Equipment/News ordering), same full two-line
+ * labels + small caption under each (previously trimmed to single short
+ * labels for density; the reference keeps the caption), same dark-green
+ * circular icon badge with a white icon (previously a pale badge), same
+ * translucent sage card tint over the photo (previously near-opaque
+ * white). `grid-cols-4` at every breakpoint — no scroll, no 2x2 wrap, all
+ * four always visible on a 360-430px viewport. Routes are unchanged —
+ * still real links to `/listings`, `/equipment-services`, `/products`,
+ * `/news`.
  *
- * "Agri News & Tips" → a real `/news` link is that section's home-page
- * entry point, added in the same minimal way "Equipment & Services" was:
- * Home → Agri News & Tips → the public news feed → "Read article" on the
- * original publisher's site. This is the only change in this file — the
- * shortcut row's layout/scroll behavior below is unchanged, and the
- * now-unused `useToast` placeholder path is removed since every tile is a
- * real link.
- *
- * One horizontal row on every breakpoint — never a 2x2 wrap. Below the
- * width where all four comfortably fit (`sm:` and up), the row scrolls
- * horizontally instead; the tiles are compact enough that only very
- * narrow phones actually need to scroll.
+ * Corrective pass (comparing `Current-card-background.jpeg` against
+ * `reference-card-background.png` directly): the grass behind the cards
+ * was sharply in-focus and visible right through them, unlike the
+ * reference's softer, blurred backdrop. `backdrop-blur-[1px]` (barely
+ * perceptible) bumped to `backdrop-blur-md`, and the card's own tint
+ * opacity raised from `/70` to `/80` for the reference's more defined,
+ * less see-through card surface.
  */
 const SHORTCUTS: CategoryShortcut[] = [
-  { icon: Sprout, label: "Agricultural Land", href: "/listings" },
-  { icon: Tags, label: "Agricultural Products", href: "/products" },
-  { icon: Tractor, label: "Equipment & Services", href: "/equipment-services" },
-  { icon: Newspaper, label: "Agri News & Tips", href: "/news" },
+  { icon: Sprout, label: "Agricultural Land", caption: "Buy · Rent · Lease", href: "/listings" },
+  { icon: Tractor, label: "Equipment & Services", caption: "Tools for growth", href: "/equipment-services" },
+  { icon: Leaf, label: "Agricultural Products", caption: "Farm to market", href: "/products" },
+  { icon: Newspaper, label: "Agri News & Tips", caption: "Learn & Grow", href: "/news" },
 ];
-
-const CARD_CLASS =
-  "flex w-20 shrink-0 snap-start flex-col items-center gap-1 rounded-xl border p-2 text-center transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md sm:w-auto sm:shrink sm:p-3";
 
 export function CategoryShortcuts() {
   return (
-    <div
-      className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:gap-3 sm:overflow-visible sm:px-0"
-      role="list"
-    >
-      {SHORTCUTS.map(({ icon: Icon, label, href }) => (
+    <div className="grid grid-cols-4 gap-1.5 sm:gap-3" role="list">
+      {SHORTCUTS.map(({ icon: Icon, label, caption, href }) => (
         <Link
           key={label}
           href={href}
           role="listitem"
-          className={cn(CARD_CLASS, "border-primary/30 bg-primary/5")}
+          className="flex flex-col items-start gap-1.5 rounded-xl bg-[oklch(0.88_0.035_120)]/80 p-2 shadow-sm backdrop-blur-md transition-colors duration-200 hover:bg-[oklch(0.88_0.035_120)]/90 sm:gap-2 sm:rounded-2xl sm:p-4"
         >
-          <span className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground sm:size-9">
-            <Icon className="size-4" aria-hidden="true" />
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[oklch(0.28_0.06_150)] text-white sm:size-10">
+            <Icon className="size-3.5 sm:size-5" aria-hidden="true" />
           </span>
-          <span className="text-[11px] leading-tight font-medium text-foreground sm:text-xs">
-            {label}
+          <span className="flex flex-col">
+            <span className="text-[10.5px] leading-tight font-bold text-foreground sm:text-sm">
+              {label}
+            </span>
+            <span className="text-[8px] leading-tight text-muted-foreground sm:text-xs">
+              {caption}
+            </span>
           </span>
         </Link>
       ))}

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AdminProductRow } from "@/lib/admin/types";
 import { adminDeleteStorageObjects } from "@/lib/admin/storage";
+import { withRetry } from "@/lib/admin/with-retry";
 import type { ProductStatus } from "@/lib/products/types";
 import { createAdminClient } from "@/lib/supabase/admin-client";
 import { productImagePathFromUrl } from "@/lib/supabase/storage";
@@ -23,15 +24,16 @@ export async function getAllProductsForAdmin(
 ): Promise<AdminProductRow[]> {
   const admin = createAdminClient();
 
-  let query = admin
-    .from("products")
-    .select("id, title, vendor_id, category_id, price, status, created_at")
-    .order("created_at", { ascending: false });
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
-  if (filters.search) query = query.ilike("title", `%${filters.search}%`);
-
-  const { data, error } = await query;
+  const { data, error } = await withRetry(() => {
+    let query = admin
+      .from("products")
+      .select("id, title, vendor_id, category_id, price, status, created_at")
+      .order("created_at", { ascending: false });
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
+    if (filters.search) query = query.ilike("title", `%${filters.search}%`);
+    return query;
+  }, "products");
   if (error) throw error;
   if (data.length === 0) return [];
 
@@ -44,8 +46,11 @@ export async function getAllProductsForAdmin(
     { data: categoryRows, error: categoryError },
     coverImageById,
   ] = await Promise.all([
-    admin.from("profiles").select("id, display_name").in("id", vendorIds),
-    admin.from("product_categories").select("id, name").in("id", categoryIds),
+    withRetry(() => admin.from("profiles").select("id, display_name").in("id", vendorIds), "product vendor profiles"),
+    withRetry(
+      () => admin.from("product_categories").select("id, name").in("id", categoryIds),
+      "product categories",
+    ),
     getCoverImagesByProductId(admin, productIds),
   ]);
   if (profileError) throw profileError;
@@ -73,11 +78,15 @@ async function getCoverImagesByProductId(
   productIds: string[],
 ): Promise<Map<string, string>> {
   if (productIds.length === 0) return new Map();
-  const { data, error } = await admin
-    .from("product_images")
-    .select("product_id, image_url, sort_order")
-    .in("product_id", productIds)
-    .order("sort_order", { ascending: true });
+  const { data, error } = await withRetry(
+    () =>
+      admin
+        .from("product_images")
+        .select("product_id, image_url, sort_order")
+        .in("product_id", productIds)
+        .order("sort_order", { ascending: true }),
+    "product cover images",
+  );
   if (error) throw error;
 
   const coverByProductId = new Map<string, string>();

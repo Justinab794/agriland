@@ -1,24 +1,30 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
-import { CategoryShortcuts } from "@/components/home/category-shortcuts";
-import { HomeSearchBar } from "@/components/home/home-search-bar";
+import { HeroSection } from "@/components/home/hero-section";
+import { ListYourLandBanner } from "@/components/home/list-your-land-banner";
 import { MarketRatesSection } from "@/components/home/market-rates-section";
 import { Container } from "@/components/layout/container";
 import { ListingCarousel } from "@/components/listings/listing-carousel";
-import { ListYourLandCta } from "@/components/listings/list-your-land-cta";
 import { ResumePendingAction } from "@/components/listings/resume-pending-action";
 import { WhyAgriLand } from "@/components/listings/why-agriland";
-import { buttonVariants } from "@/components/ui/button";
-import { siteConfig } from "@/config/site";
 import { realListingToCardView, type ListingCardView } from "@/lib/listings/card-view";
 import { searchPublishedListings } from "@/lib/listings/queries";
 import { HOMEPAGE_COMMODITY_IDS } from "@/lib/market-prices/commodities";
 import { getMarketPrices } from "@/lib/market-prices/service";
 import type { MarketPriceFeedResult } from "@/lib/market-prices/types";
 import { getAuthUser } from "@/lib/supabase/auth";
-import { cn } from "@/lib/utils";
 
+/**
+ * Homepage — 2026 premium visual redesign. This file only changed which
+ * visual sections compose the page and their framing; every data path is
+ * exactly what it was before: `searchPublishedListings`/
+ * `realListingToCardView` for real listings, `getMarketPrices` (scoped to
+ * `HOMEPAGE_COMMODITY_IDS`, never the full catalogue) for real government
+ * mandi prices, `getAuthUser` for the same bookmark/List-Your-Land gating.
+ * `SiteHeader`/`MobileBottomNav` (rendered from the root layout, not here)
+ * are completely untouched.
+ */
 export default async function Home() {
   const user = await getAuthUser();
   const isAuthenticated = Boolean(user);
@@ -48,27 +54,25 @@ export default async function Home() {
         <ResumePendingAction />
       </Suspense>
       <main className="flex-1">
-        <section className="bg-primary/5 py-3 sm:py-6">
-          <Container className="flex flex-col gap-3 sm:gap-5">
-            <HomeSearchBar />
-            <CategoryShortcuts />
-          </Container>
-        </section>
+        <HeroSection />
 
-        <section className="py-4 sm:py-8">
-          <Container className="flex flex-col gap-3 sm:gap-5">
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div>
-                <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-2xl">
-                  Explore Agricultural Land
-                </h2>
-                <p className="mt-0.5 text-xs text-muted-foreground sm:text-base">
-                  {listings.length} listing{listings.length === 1 ? "" : "s"} across India
+        <section className="bg-background py-5 sm:py-8">
+          <Container className="flex flex-col gap-3 sm:gap-4">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-semibold tracking-[0.15em] text-primary uppercase sm:text-xs">
+                  Featured Listings
                 </p>
+                <Link href="/listings" className="text-xs font-semibold text-primary sm:text-sm">
+                  View all →
+                </Link>
               </div>
-              <Link href="/listings" className={cn(buttonVariants({ variant: "outline", size: "sm" }))}>
-                View all
-              </Link>
+              <h2 className="text-xl font-bold tracking-tight text-balance text-foreground sm:text-2xl">
+                Explore <span className="text-primary">Agricultural Land</span>
+              </h2>
+              <p className="text-xs text-muted-foreground sm:text-sm">
+                {listings.length} listing{listings.length === 1 ? "" : "s"} across India
+              </p>
             </div>
             {loadError ? (
               <div className="rounded-xl border border-dashed border-destructive/40 bg-destructive/5 py-16 text-center text-muted-foreground">
@@ -84,31 +88,24 @@ export default async function Home() {
           </Container>
         </section>
 
-        <section className="border-t border-border/80 bg-primary/5 py-6 sm:py-10">
+        <section className="bg-background pb-5 sm:pb-8">
+          <Container>
+            <ListYourLandBanner isAuthenticated={isAuthenticated} />
+          </Container>
+        </section>
+
+        <section className="border-t border-border/80 bg-primary/5 py-5 sm:py-8">
           <Container>
             <MarketRatesSection result={marketPricesResult} />
           </Container>
         </section>
 
-        <section className="py-8 sm:py-12">
-          <Container className="flex flex-col gap-4 sm:gap-6">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-2xl">
-              Why AgriLand
+        <section className="bg-background py-6 sm:py-10">
+          <Container className="flex flex-col gap-3 sm:gap-4">
+            <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
+              Why Choose AgriLand?
             </h2>
             <WhyAgriLand />
-          </Container>
-        </section>
-
-        <section className="border-t border-border/80 bg-primary/5 py-8 sm:py-12">
-          <Container className="flex flex-col items-center gap-3 text-center sm:gap-4">
-            <h2 className="text-lg font-semibold tracking-tight text-foreground sm:text-2xl">
-              Have agricultural land to sell, rent or lease?
-            </h2>
-            <p className="max-w-xl text-sm text-muted-foreground sm:text-base">
-              List your property on {siteConfig.name} and reach buyers and renters
-              directly.
-            </p>
-            <ListYourLandCta isAuthenticated={isAuthenticated} size="lg" />
           </Container>
         </section>
       </main>

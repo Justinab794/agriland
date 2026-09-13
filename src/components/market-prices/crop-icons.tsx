@@ -117,22 +117,51 @@ function PotatoIcon(props: LucideProps) {
 
 export type CropIconId = "wheat" | "rice" | "maize" | "cotton" | "onion" | "potato";
 
-/** Icon + a subtle, crop-specific accent color pair (badge background / icon color) — never used to imply price direction, only crop identity. */
-export const CROP_VISUALS: Record<CropIconId, { Icon: CropIconComponent; badgeClassName: string }> = {
-  wheat: { Icon: Wheat, badgeClassName: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
-  rice: { Icon: RiceIcon, badgeClassName: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400" },
+interface CropVisual {
+  Icon: CropIconComponent;
+  badgeClassName: string;
+  /**
+   * Real photographic swatch (`public/images/commodities/*.jpg`) — close-up,
+   * top-down commodity photos generated to match the reference market-rate
+   * design's circular photo-swatch treatment (see `MarketPriceTickerRow`,
+   * which renders this in a `rounded-full` frame instead of the plain icon
+   * badge whenever it's present). `maize`/`cotton` don't have one yet (the
+   * image-generation service hit its daily limit mid-batch) — those two
+   * still render their existing hand-authored SVG icon badge as a fallback
+   * until the remaining two photos can be generated.
+   */
+  photoSrc?: string;
+}
+
+/** Icon + a subtle, crop-specific accent color pair (badge background / icon color) — never used to imply price direction, only crop identity. `photoSrc`, where present, takes visual precedence (see `MarketPriceTickerRow`). */
+export const CROP_VISUALS: Record<CropIconId, CropVisual> = {
+  wheat: {
+    Icon: Wheat,
+    badgeClassName: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    photoSrc: "/images/commodities/wheat.jpg",
+  },
+  rice: {
+    Icon: RiceIcon,
+    badgeClassName: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+    photoSrc: "/images/commodities/rice.jpg",
+  },
   maize: { Icon: MaizeIcon, badgeClassName: "bg-orange-500/10 text-orange-600 dark:text-orange-400" },
   cotton: { Icon: CottonIcon, badgeClassName: "bg-sky-500/10 text-sky-600 dark:text-sky-400" },
-  onion: { Icon: OnionIcon, badgeClassName: "bg-purple-500/10 text-purple-600 dark:text-purple-400" },
-  potato: { Icon: PotatoIcon, badgeClassName: "bg-yellow-800/10 text-yellow-800 dark:text-yellow-600" },
+  onion: {
+    Icon: OnionIcon,
+    badgeClassName: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
+    photoSrc: "/images/commodities/onion.jpg",
+  },
+  potato: {
+    Icon: PotatoIcon,
+    badgeClassName: "bg-yellow-800/10 text-yellow-800 dark:text-yellow-600",
+    photoSrc: "/images/commodities/potato.jpg",
+  },
 };
 
-const DEFAULT_VISUAL = { Icon: Wheat, badgeClassName: "bg-primary/10 text-primary" };
+const DEFAULT_VISUAL: CropVisual = { Icon: Wheat, badgeClassName: "bg-primary/10 text-primary" };
 
 /** Falls back to a neutral Wheat badge for any commodity outside the six illustrated ones — every commodity in the wider catalogue still gets a consistent badge, just without a bespoke icon yet. */
-export function getCropVisual(commodityId: string): { Icon: CropIconComponent; badgeClassName: string } {
-  return (
-    (CROP_VISUALS as Record<string, { Icon: CropIconComponent; badgeClassName: string }>)[commodityId] ??
-    DEFAULT_VISUAL
-  );
+export function getCropVisual(commodityId: string): CropVisual {
+  return (CROP_VISUALS as Record<string, CropVisual>)[commodityId] ?? DEFAULT_VISUAL;
 }

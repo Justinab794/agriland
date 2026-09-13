@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { ConditionalSiteFooter } from "@/components/layout/conditional-site-footer";
@@ -40,6 +40,21 @@ export const metadata: Metadata = {
     title: titleDefault,
     description: siteConfig.description,
   },
+};
+
+/**
+ * Explicit `viewport` export (Next.js was already emitting a default
+ * `width=device-width, initial-scale=1` without one) — `maximumScale: 1` is
+ * the one deliberate addition, to stop the accidental pinch-zoom reported
+ * on a real Android phone. Not paired with `userScalable: false`: that
+ * combination is a known accessibility anti-pattern (blocks zoom entirely
+ * for low-vision users), and pinning the maximum scale to 1 already
+ * prevents the accidental zoom-out/zoom-in gesture on its own.
+ */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
 };
 
 /**

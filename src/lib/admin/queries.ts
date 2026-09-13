@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { ReportWithTarget } from "@/lib/admin/types";
+import { withRetry } from "@/lib/admin/with-retry";
 import type { Report } from "@/lib/reports/types";
 import { createAdminClient } from "@/lib/supabase/admin-client";
 import type { Database } from "@/lib/supabase/database.types";
@@ -43,7 +44,10 @@ async function getListingTitlesById(
   listingIds: string[],
 ): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
-  const { data, error } = await admin.from("listings").select("id, title").in("id", listingIds);
+  const { data, error } = await withRetry(
+    () => admin.from("listings").select("id, title").in("id", listingIds),
+    "report target listing titles",
+  );
   if (error) throw error;
   return new Map(data.map((row) => [row.id, row.title]));
 }
@@ -53,7 +57,10 @@ async function getProductTitlesById(
   productIds: string[],
 ): Promise<Map<string, string>> {
   if (productIds.length === 0) return new Map();
-  const { data, error } = await admin.from("products").select("id, title").in("id", productIds);
+  const { data, error } = await withRetry(
+    () => admin.from("products").select("id, title").in("id", productIds),
+    "report target product titles",
+  );
   if (error) throw error;
   return new Map(data.map((row) => [row.id, row.title]));
 }
@@ -63,10 +70,10 @@ async function getEquipmentServiceTitlesById(
   listingIds: string[],
 ): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
-  const { data, error } = await admin
-    .from("equipment_services")
-    .select("id, title")
-    .in("id", listingIds);
+  const { data, error } = await withRetry(
+    () => admin.from("equipment_services").select("id, title").in("id", listingIds),
+    "report target equipment/service titles",
+  );
   if (error) throw error;
   return new Map(data.map((row) => [row.id, row.title]));
 }
@@ -76,10 +83,10 @@ async function getProfileDisplayNamesById(
   userIds: string[],
 ): Promise<Map<string, string>> {
   if (userIds.length === 0) return new Map();
-  const { data, error } = await admin
-    .from("profiles")
-    .select("id, display_name")
-    .in("id", userIds);
+  const { data, error } = await withRetry(
+    () => admin.from("profiles").select("id, display_name").in("id", userIds),
+    "report participant display names",
+  );
   if (error) throw error;
   return new Map(
     data
@@ -98,11 +105,10 @@ async function getProfileDisplayNamesById(
 export async function getOpenReportsWithTargets(): Promise<ReportWithTarget[]> {
   const admin = createAdminClient();
 
-  const { data: reportRows, error } = await admin
-    .from("reports")
-    .select()
-    .eq("status", "open")
-    .order("created_at", { ascending: false });
+  const { data: reportRows, error } = await withRetry(
+    () => admin.from("reports").select().eq("status", "open").order("created_at", { ascending: false }),
+    "open reports",
+  );
   if (error) throw error;
   if (reportRows.length === 0) return [];
 

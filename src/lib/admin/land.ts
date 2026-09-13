@@ -3,6 +3,7 @@ import "server-only";
 import type { AdminListingRow } from "@/lib/admin/types";
 import { listingImagePathFromUrl } from "@/lib/supabase/storage";
 import { adminDeleteStorageObjects } from "@/lib/admin/storage";
+import { withRetry } from "@/lib/admin/with-retry";
 import { createAdminClient } from "@/lib/supabase/admin-client";
 import type { ListingStatus } from "@/lib/listings/types";
 
@@ -34,14 +35,15 @@ export async function getAllListingsForAdmin(
 ): Promise<AdminListingRow[]> {
   const admin = createAdminClient();
 
-  let query = admin
-    .from("listings")
-    .select("id, title, owner_id, deal_type, land_type, state, district, price, status, created_at")
-    .order("created_at", { ascending: false });
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.search) query = query.ilike("title", `%${filters.search}%`);
-
-  const { data, error } = await query;
+  const { data, error } = await withRetry(() => {
+    let query = admin
+      .from("listings")
+      .select("id, title, owner_id, deal_type, land_type, state, district, price, status, created_at")
+      .order("created_at", { ascending: false });
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.search) query = query.ilike("title", `%${filters.search}%`);
+    return query;
+  }, "listings");
   if (error) throw error;
   if (data.length === 0) return [];
 
@@ -49,7 +51,7 @@ export async function getAllListingsForAdmin(
   const ownerIds = Array.from(new Set(data.map((row) => row.owner_id)));
 
   const [{ data: profileRows, error: profileError }, coverImageById] = await Promise.all([
-    admin.from("profiles").select("id, display_name").in("id", ownerIds),
+    withRetry(() => admin.from("profiles").select("id, display_name").in("id", ownerIds), "listing owner profiles"),
     getCoverImagesByListingId(admin, listingIds),
   ]);
   if (profileError) throw profileError;
@@ -83,11 +85,15 @@ async function getCoverImagesByListingId(
   listingIds: string[],
 ): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
-  const { data, error } = await admin
-    .from("listing_images")
-    .select("listing_id, image_url, sort_order")
-    .in("listing_id", listingIds)
-    .order("sort_order", { ascending: true });
+  const { data, error } = await withRetry(
+    () =>
+      admin
+        .from("listing_images")
+        .select("listing_id, image_url, sort_order")
+        .in("listing_id", listingIds)
+        .order("sort_order", { ascending: true }),
+    "listing cover images",
+  );
   if (error) throw error;
 
   const coverByListingId = new Map<string, string>();

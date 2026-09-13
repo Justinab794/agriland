@@ -127,6 +127,16 @@ export function HeaderShell({
     href === "/messages" ? pathname.startsWith("/messages") : pathname === href;
   const activeNavClass = "bg-primary/5 text-primary";
 
+  // Visual redesign: on the homepage, before the user scrolls, the header
+  // renders transparent so the hero photo (see HeroSection, which pulls
+  // itself up under the header by this exact height via a negative
+  // margin) shows through — position/z-index/routes/auth logic below are
+  // completely unchanged, this only swaps which background/text classes
+  // apply. The moment the user scrolls (or on every other route), it's
+  // the exact same solid header as before this pass.
+  const isHome = pathname === "/";
+  const showTransparent = isHome && !scrolled;
+
   useEffect(() => {
     function handleScroll() {
       setScrolled(window.scrollY > 8);
@@ -144,7 +154,10 @@ export function HeaderShell({
   return (
     <header
       className={cn(
-        "sticky top-0 z-40 bg-background/95 backdrop-blur-sm transition-shadow duration-200 supports-backdrop-filter:bg-background/80",
+        "sticky top-0 z-40 transition-colors duration-200",
+        showTransparent
+          ? "bg-transparent"
+          : "bg-background/95 backdrop-blur-sm supports-backdrop-filter:bg-background/80",
         scrolled ? "border-b border-border shadow-sm" : "border-b border-transparent",
       )}
     >
@@ -154,7 +167,7 @@ export function HeaderShell({
           href="/"
           className="flex shrink-0 items-center rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
-          <AgriLandLogo />
+          <AgriLandLogo wordmarkClassName={showTransparent ? "text-[oklch(0.24_0.04_140)]" : undefined} />
         </Link>
 
         {/* Desktop navigation — unchanged structure, only List Your Land gets a
@@ -167,7 +180,14 @@ export function HeaderShell({
             marketplace → CTA), not a second header-level button. */}
         <nav className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((link) => (
-            <Link key={link.href} href={link.href} className={DESKTOP_NAV_LINK_CLASS}>
+            <Link
+              key={link.href}
+              href={link.href}
+              className={cn(
+                DESKTOP_NAV_LINK_CLASS,
+                showTransparent && "text-[oklch(0.24_0.04_140)]/90 hover:bg-white/40 hover:text-[oklch(0.24_0.04_140)]",
+              )}
+            >
               {link.label}
             </Link>
           ))}
@@ -175,7 +195,10 @@ export function HeaderShell({
             isAuthenticated={isAuthenticated}
             variant="ghost"
             size="sm"
-            className="ml-2 gap-1.5 border border-primary/40 font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 hover:text-primary active:scale-[0.98]"
+            className={cn(
+              "ml-2 gap-1.5 border border-primary/40 font-semibold text-primary transition-all hover:border-primary hover:bg-primary/10 hover:text-primary active:scale-[0.98]",
+              showTransparent && "border-primary bg-white/50 hover:bg-white/70",
+            )}
           >
             <Sprout className="size-4" aria-hidden="true" />
             List Your Land
@@ -189,22 +212,38 @@ export function HeaderShell({
               <Link
                 href="/saved"
                 aria-label="Saved properties"
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }), "gap-1.5")}
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "sm" }),
+                  "gap-1.5",
+                  showTransparent && "text-[oklch(0.24_0.04_140)] hover:bg-white/40 hover:text-[oklch(0.24_0.04_140)]",
+                )}
               >
                 <Heart className="size-4" aria-hidden="true" />
                 Saved
               </Link>
               <Link
                 href="/account"
-                className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+                className={cn(
+                  buttonVariants({ variant: "ghost", size: "sm" }),
+                  showTransparent && "text-[oklch(0.24_0.04_140)] hover:bg-white/40 hover:text-[oklch(0.24_0.04_140)]",
+                )}
               >
                 Account
               </Link>
-              <SignOutButton variant="outline" size="sm" />
+              <SignOutButton
+                variant="outline"
+                size="sm"
+                className={showTransparent ? "border-[oklch(0.24_0.04_140)]/40 bg-white/50 hover:bg-white/70" : undefined}
+              />
             </>
           ) : (
             <>
-              <Button variant="ghost" size="sm" onClick={() => openAuthModal({ mode: "login" })}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => openAuthModal({ mode: "login" })}
+                className={showTransparent ? "text-[oklch(0.24_0.04_140)] hover:bg-white/40 hover:text-[oklch(0.24_0.04_140)]" : undefined}
+              >
                 Log in
               </Button>
               <Button size="sm" onClick={() => openAuthModal({ mode: "signup" })}>
@@ -226,7 +265,10 @@ export function HeaderShell({
               <Button
                 type="button"
                 variant="ghost"
-                className="size-11 shrink-0 touch-manipulation md:hidden"
+                className={cn(
+                  "size-11 shrink-0 touch-manipulation md:hidden",
+                  showTransparent && "text-[oklch(0.24_0.04_140)] hover:bg-white/40 hover:text-[oklch(0.24_0.04_140)]",
+                )}
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 aria-controls={MOBILE_MENU_ID}
               />

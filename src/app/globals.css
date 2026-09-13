@@ -122,6 +122,29 @@
   * {
     @apply border-border outline-ring/50;
   }
+  html,
+  body {
+    /* Diagnosed via Playwright: `document.documentElement.scrollWidth`
+       (517px at every tested mobile width — 360/375/390/430 — a constant,
+       not something that scales with viewport, confirming it wasn't the
+       carousels' own card widths) came out wider than the viewport even
+       though every horizontally-scrolling rail (listing carousel, category
+       shortcuts, market-rate rail) was independently verified to already
+       correctly clip its own overflow via `overflow-x-auto` (`body`'s own
+       scrollWidth already exactly matched the viewport). Nested
+       `overflow-x-auto` carousels' full intrinsic content width can still
+       inflate the outer page's scrollable canvas on real touch devices
+       (Chromium/WebView pinch/rubber-band scrolling considers more than
+       plain CSS containment) even when nothing is visually wrong — this is
+       the actual root cause of the reported pinch-zoom/sideways-scroll bug,
+       not a missing viewport meta tag (Next.js already emits
+       `width=device-width, initial-scale=1` by default). This does NOT
+       disable any carousel's own intentional horizontal scrolling — a
+       descendant's own `overflow-x: auto` still scrolls independently.
+       `maximum-scale` (see `src/app/layout.tsx`'s `viewport` export)
+       separately blocks pinch-zoom itself. */
+    overflow-x: hidden;
+  }
   body {
     @apply bg-background text-foreground;
   }

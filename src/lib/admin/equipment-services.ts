@@ -2,6 +2,7 @@ import "server-only";
 
 import type { AdminEquipmentServiceRow } from "@/lib/admin/types";
 import { adminDeleteStorageObjects } from "@/lib/admin/storage";
+import { withRetry } from "@/lib/admin/with-retry";
 import type { EquipmentServiceStatus } from "@/lib/equipment-services/types";
 import { createAdminClient } from "@/lib/supabase/admin-client";
 import { equipmentServiceImagePathFromUrl } from "@/lib/supabase/storage";
@@ -24,16 +25,17 @@ export async function getAllEquipmentServicesForAdmin(
 ): Promise<AdminEquipmentServiceRow[]> {
   const admin = createAdminClient();
 
-  let query = admin
-    .from("equipment_services")
-    .select("id, title, owner_id, category_id, listing_type, price_amount, status, created_at")
-    .order("created_at", { ascending: false });
-  if (filters.status) query = query.eq("status", filters.status);
-  if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
-  if (filters.listingType) query = query.eq("listing_type", filters.listingType);
-  if (filters.search) query = query.ilike("title", `%${filters.search}%`);
-
-  const { data, error } = await query;
+  const { data, error } = await withRetry(() => {
+    let query = admin
+      .from("equipment_services")
+      .select("id, title, owner_id, category_id, listing_type, price_amount, status, created_at")
+      .order("created_at", { ascending: false });
+    if (filters.status) query = query.eq("status", filters.status);
+    if (filters.categoryId) query = query.eq("category_id", filters.categoryId);
+    if (filters.listingType) query = query.eq("listing_type", filters.listingType);
+    if (filters.search) query = query.ilike("title", `%${filters.search}%`);
+    return query;
+  }, "equipment/services");
   if (error) throw error;
   if (data.length === 0) return [];
 
@@ -46,8 +48,14 @@ export async function getAllEquipmentServicesForAdmin(
     { data: categoryRows, error: categoryError },
     coverImageById,
   ] = await Promise.all([
-    admin.from("profiles").select("id, display_name").in("id", ownerIds),
-    admin.from("equipment_service_categories").select("id, name").in("id", categoryIds),
+    withRetry(
+      () => admin.from("profiles").select("id, display_name").in("id", ownerIds),
+      "equipment/service owner profiles",
+    ),
+    withRetry(
+      () => admin.from("equipment_service_categories").select("id, name").in("id", categoryIds),
+      "equipment/service categories",
+    ),
     getCoverImagesByListingId(admin, listingIds),
   ]);
   if (profileError) throw profileError;
@@ -76,11 +84,15 @@ async function getCoverImagesByListingId(
   listingIds: string[],
 ): Promise<Map<string, string>> {
   if (listingIds.length === 0) return new Map();
-  const { data, error } = await admin
-    .from("equipment_service_images")
-    .select("listing_id, image_url, sort_order")
-    .in("listing_id", listingIds)
-    .order("sort_order", { ascending: true });
+  const { data, error } = await withRetry(
+    () =>
+      admin
+        .from("equipment_service_images")
+        .select("listing_id, image_url, sort_order")
+        .in("listing_id", listingIds)
+        .order("sort_order", { ascending: true }),
+    "equipment/service cover images",
+  );
   if (error) throw error;
 
   const coverByListingId = new Map<string, string>();

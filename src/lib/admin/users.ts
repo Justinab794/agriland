@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { AdminUserRow } from "@/lib/admin/types";
+import { withRetry } from "@/lib/admin/with-retry";
 import { createAdminClient } from "@/lib/supabase/admin-client";
 
 /**
@@ -27,11 +28,11 @@ export async function getAllUsersForAdmin(): Promise<AdminUserRow[]> {
     { data: productVendors, error: productError },
     { data: equipmentOwners, error: equipmentError },
   ] = await Promise.all([
-    admin.from("profiles").select("id, display_name, created_at"),
-    admin.from("suspended_users").select("user_id"),
-    admin.from("listings").select("owner_id"),
-    admin.from("products").select("vendor_id"),
-    admin.from("equipment_services").select("owner_id"),
+    withRetry(() => admin.from("profiles").select("id, display_name, created_at"), "profiles"),
+    withRetry(() => admin.from("suspended_users").select("user_id"), "suspended users"),
+    withRetry(() => admin.from("listings").select("owner_id"), "listing owners"),
+    withRetry(() => admin.from("products").select("vendor_id"), "product vendors"),
+    withRetry(() => admin.from("equipment_services").select("owner_id"), "equipment/service owners"),
   ]);
   if (profileError) throw profileError;
   if (suspendedError) throw suspendedError;

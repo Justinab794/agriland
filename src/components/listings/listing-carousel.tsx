@@ -3,7 +3,7 @@ import type { ListingCardView } from "@/lib/listings/card-view";
 
 /**
  * Homepage "Explore Agricultural Land" layout — mobile: a horizontal
- * snap-scrolling row sized so ~1.8–2.2 cards are visible at once (a real
+ * snap-scrolling row sized so ~2.6–2.8 cards are visible at once (a real
  * marketplace-carousel feel, not a full-width card per screen); desktop
  * (`sm:`+): a compact 3–4-column grid. Uses `ListingCardCompact`, not the
  * full `ListingCard` used by `/listings`' `ListingGrid` — that component
@@ -39,14 +39,27 @@ export function ListingCarousel({
       // Container's own padding — exactly like the search bar and
       // category row above it — guarantees identical left/right spacing
       // by construction, not by two paddings cancelling out.
-      className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 sm:grid sm:snap-none sm:grid-cols-3 sm:gap-4 sm:overflow-visible lg:grid-cols-4"
+      //
+      // `[contain:layout]` — diagnosed under real MOBILE viewport
+      // emulation (not desktop-mode Chromium at a narrow window size):
+      // mobile Chromium's viewport-sizing pass can still count a
+      // horizontally-scrolling row's full child layout extent toward the
+      // page's overall content width even though `overflow-x: auto`
+      // visually clips/scrolls it correctly, inflating `window.innerWidth`
+      // itself — this is what let the homepage be pinch-zoomed/dragged
+      // wider than the device on a real phone (see
+      // `MarketRatesSection`, where this was actually confirmed
+      // element-by-element). `contain: layout` guarantees this row's
+      // internal layout can't affect anything outside its own box,
+      // without disabling its own scrolling.
+      className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto pb-1 [contain:layout] sm:grid sm:snap-none sm:grid-cols-3 sm:gap-4 sm:overflow-visible lg:grid-cols-4"
       role="list"
     >
       {listings.map((listing, index) => (
         <div
           key={listing.id}
           role="listitem"
-          className="w-[46%] shrink-0 snap-start fill-mode-both animate-in fade-in slide-in-from-bottom-2 duration-500 sm:w-auto sm:shrink"
+          className="w-[36%] shrink-0 snap-start fill-mode-both animate-in fade-in slide-in-from-bottom-2 duration-500 sm:w-auto sm:shrink"
           style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}
         >
           <ListingCardCompact listing={listing} isAuthenticated={isAuthenticated} />

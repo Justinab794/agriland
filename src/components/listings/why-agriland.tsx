@@ -1,62 +1,37 @@
 import { Handshake, MapPinned, Sprout, Users2 } from "lucide-react";
 
+/**
+ * Short, truthful labels only — no long descriptive sentences (strict
+ * corrective pass). Deliberately does NOT copy the reference's "Verified
+ * Listings" wording: this app has no listing verification/approval step
+ * (see CLAUDE.md — "Listings do not require manual admin approval or
+ * verification"), so that label would be a false functional claim. These
+ * four instead restate the app's own real, existing value props (direct
+ * owner contact, land-only focus, location/size search, no middlemen) as
+ * short labels instead of full sentences.
+ */
 const VALUES = [
-  {
-    icon: Handshake,
-    title: "Direct owner connections",
-    description: "Contact landowners directly — no agents, no middlemen.",
-  },
-  {
-    icon: Sprout,
-    title: "Agricultural land focused",
-    description:
-      "Built specifically for farmland, plantations, and orchards — not general real estate.",
-  },
-  {
-    icon: MapPinned,
-    title: "Search by location and size",
-    description:
-      "Filter by state, district, land size, and budget to find land that fits.",
-  },
-  {
-    icon: Users2,
-    title: "No unnecessary middlemen",
-    description:
-      "Owners list directly; buyers and renters browse and reach out on their own terms.",
-  },
+  { icon: Handshake, label: "Direct Owner Contact" },
+  { icon: Sprout, label: "Land-Focused Listings" },
+  { icon: MapPinned, label: "Search by Location" },
+  { icon: Users2, label: "No Middlemen" },
 ];
 
-function ValueCard({ icon: Icon, title, description }: (typeof VALUES)[number]) {
-  return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-3 shadow-sm sm:gap-2.5 sm:p-4">
-      <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary sm:size-9">
-        <Icon className="size-4 sm:size-4.5" aria-hidden="true" />
-      </span>
-      <h3 className="text-sm font-semibold text-foreground sm:font-medium">{title}</h3>
-      <p className="line-clamp-3 text-xs text-muted-foreground sm:line-clamp-none sm:text-sm">
-        {description}
-      </p>
-    </div>
-  );
-}
-
-/**
- * Homepage "Why AgriLand" section — a plain, always-in-place responsive
- * grid: 2 columns on mobile, 2 on `sm`, 4 from `lg` up. No horizontal
- * scroll/rail (an earlier revision tried a swipeable card rail; that made
- * the first card sit flush against the viewport edge and clipped the
- * second on real devices, so it's been removed entirely in favor of this
- * simpler grid, which inherits the page's normal `Container` padding like
- * every other section instead of any edge-to-edge bleed). All four cards
- * are visible at once with no scrolling of any kind within the section —
- * only the description clamps to 3 lines on narrow columns so a longer
- * value prop can't blow out a card's height. Content/copy is untouched.
- */
 export function WhyAgriLand() {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-      {VALUES.map((value) => (
-        <ValueCard key={value.title} {...value} />
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+      {VALUES.map(({ icon: Icon, label }) => (
+        <div
+          key={label}
+          className="flex flex-col items-center gap-1.5 rounded-xl bg-primary/5 px-2 py-3 text-center sm:py-4"
+        >
+          <span className="flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <Icon className="size-4.5" aria-hidden="true" />
+          </span>
+          <span className="text-xs leading-tight font-semibold text-foreground sm:text-sm">
+            {label}
+          </span>
+        </div>
       ))}
     </div>
   );
