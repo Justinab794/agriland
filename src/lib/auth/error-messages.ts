@@ -51,7 +51,7 @@ export const OTP_ACCOUNT_NOT_FOUND_PATTERN = "signups not allowed for otp";
 
 /** Ordered [substring, friendly message] pairs — first match wins, so more specific phrases should sit above shorter/looser ones that could also match. */
 const KNOWN_PATTERNS: Array<[pattern: string, message: string]> = [
-  ["invalid login credentials", "That email and password combination doesn't match an AgriLand account."],
+  ["invalid login credentials", "That email and password combination doesn't match a Zupland account."],
   ["email not confirmed", "Please confirm your email before logging in."],
   ["user already registered", "An account with this email already exists."],
   [OTP_ACCOUNT_NOT_FOUND_PATTERN, "We couldn't find an account with this number. Try signing up instead."],

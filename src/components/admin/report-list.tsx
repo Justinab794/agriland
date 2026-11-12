@@ -129,7 +129,7 @@ function ReportRow({
       case "equipment_service":
         return report.equipmentServiceTitle ?? "Listing (unavailable)";
       case "user":
-        return report.reportedUserDisplayName ?? "AgriLand member";
+        return report.reportedUserDisplayName ?? "Zupland member";
     }
   })();
 
@@ -147,7 +147,7 @@ function ReportRow({
           <p className="truncate text-sm font-semibold text-foreground">{targetLabel}</p>
           <p className="text-xs text-muted-foreground">
             {targetTypeLabel} · reported by{" "}
-            {report.reporterDisplayName ?? "an AgriLand member"} ·{" "}
+            {report.reporterDisplayName ?? "a Zupland member"} ·{" "}
             {new Date(report.createdAt).toLocaleDateString()}
           </p>
         </div>

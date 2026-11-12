@@ -64,7 +64,7 @@ export function ContactOwnerDialog({
             <DialogTitle>Contact Owner</DialogTitle>
             <DialogDescription>
               Send your details and a message — the owner will see this in
-              their AgriLand account.
+              their Zupland account.
             </DialogDescription>
           </DialogHeader>
 

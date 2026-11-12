@@ -31,7 +31,7 @@ export default function AboutPage() {
             </h1>
             <div className="flex max-w-2xl flex-col gap-3 text-sm text-muted-foreground sm:text-base">
               <p>
-                AgriLand is built by farmers and technology professionals who
+                Zupland is built by farmers and technology professionals who
                 believe agriculture can be smarter, more accessible, and more
                 profitable.
               </p>
@@ -79,7 +79,7 @@ export default function AboutPage() {
                   What We Are Building
                 </h2>
                 <p className="text-sm text-muted-foreground sm:text-base">
-                  AgriLand connects landowners and farmers through a simple
+                  Zupland connects landowners and farmers through a simple
                   digital platform for:
                 </p>
                 <ul className="flex flex-col gap-1.5 text-sm text-foreground sm:text-base">
@@ -118,7 +118,7 @@ export default function AboutPage() {
         <section className="border-t border-border/80 bg-primary/5 py-8 sm:py-12">
           <Container>
             <p className="text-center text-base font-medium text-foreground sm:text-lg">
-              From the field to the future — AgriLand is working to
+              From the field to the future — Zupland is working to
               revolutionize agriculture, one piece of land at a time.
             </p>
           </Container>

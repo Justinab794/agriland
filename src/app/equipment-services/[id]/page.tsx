@@ -135,9 +135,9 @@ export default async function EquipmentServiceDetailPage({
                       </span>
                       <div className="flex min-w-0 flex-col">
                         <h2 className="truncate font-semibold text-foreground">
-                          {vendorProfile?.businessName ?? listing.ownerName ?? "AgriLand seller"}
+                          {vendorProfile?.businessName ?? listing.ownerName ?? "Zupland seller"}
                         </h2>
-                        <p className="text-xs text-muted-foreground">Seller on AgriLand</p>
+                        <p className="text-xs text-muted-foreground">Seller on Zupland</p>
                       </div>
                     </div>
                     {vendorProfile?.businessDescription && (

@@ -70,7 +70,7 @@ export default async function ConfirmEmailPage({
                     Email confirmed successfully!
                   </CardTitle>
                   <CardDescription>
-                    Your AgriLand account is ready. You can now log in.
+                    Your Zupland account is ready. You can now log in.
                   </CardDescription>
                 </CardHeader>
                 <CardContent>

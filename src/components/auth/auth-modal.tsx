@@ -31,7 +31,7 @@ export function AuthModal({
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {mode === "signup" ? "Create your AgriLand account" : "Welcome back to AgriLand"}
+            {mode === "signup" ? "Create your Zupland account" : "Welcome back to Zupland"}
           </DialogTitle>
           <DialogDescription>
             {mode === "signup"

@@ -103,7 +103,7 @@ export default async function Home() {
         <section className="bg-background py-6 sm:py-10">
           <Container className="flex flex-col gap-3 sm:gap-4">
             <h2 className="text-base font-semibold tracking-tight text-foreground sm:text-xl">
-              Why Choose AgriLand?
+              Why Choose Zupland?
             </h2>
             <WhyAgriLand />
           </Container>

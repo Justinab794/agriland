@@ -78,7 +78,7 @@ export function ProductCard({
         <div className="flex items-center justify-between gap-2">
           <span className="flex min-w-0 items-center gap-1 text-[11px] text-muted-foreground/80 sm:text-xs">
             <Store className="size-3 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 truncate">{product.vendorName ?? "AgriLand vendor"}</span>
+            <span className="min-w-0 truncate">{product.vendorName ?? "Zupland vendor"}</span>
           </span>
           <span
             className={cn(

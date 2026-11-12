@@ -203,7 +203,7 @@ export default async function ConversationPage({
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate font-medium text-foreground">
-                {otherDisplayName ?? "AgriLand member"}
+                {otherDisplayName ?? "Zupland member"}
               </p>
               {displayListing ? (
                 <Link

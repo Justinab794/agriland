@@ -5,10 +5,10 @@ import { publicEnv } from "@/lib/env";
  * Update here rather than duplicating strings across components.
  */
 export const siteConfig = {
-  name: "AgriLand",
+  name: "Zupland",
   tagline: "Find Land. Grow Future.",
   description:
-    "AgriLand is India's agricultural land marketplace. Land owners list agricultural land for sale, rent, or lease, and buyers or renters search listings and connect directly — no agents, no middlemen.",
+    "Zupland is an Indian agricultural land and marketplace platform. Land owners list agricultural land for sale, rent, or lease, and buyers or renters search listings and connect directly — no agents, no middlemen.",
   url: publicEnv.siteUrl,
   locale: "en-IN",
 } as const;
