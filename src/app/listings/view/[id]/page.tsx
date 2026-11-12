@@ -239,7 +239,7 @@ export default async function RealListingViewPage({
                     </dl>
                     {showDocumentDisclaimer && (
                       <p className="mt-3 border-t border-border/60 pt-3 text-xs text-muted-foreground">
-                        Seller-declared information. AgriLand does not verify land documents.
+                        Seller-declared information. Zupland does not verify land documents.
                       </p>
                     )}
                   </CardContent>

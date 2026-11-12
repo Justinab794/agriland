@@ -985,7 +985,7 @@ function ListYourLandFormFields({
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
-                Seller-declared information. AgriLand does not verify land documents.
+                Seller-declared information. Zupland does not verify land documents.
               </p>
             </div>
           </div>

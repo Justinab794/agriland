@@ -31,7 +31,7 @@ export function ContactOwnerPanel({
     <div className="flex flex-col gap-3 rounded-xl border border-border/80 p-5">
       <div>
         <p className="text-sm text-muted-foreground">Listed by</p>
-        <p className="font-medium text-foreground">{ownerDisplayName ?? "AgriLand member"}</p>
+        <p className="font-medium text-foreground">{ownerDisplayName ?? "Zupland member"}</p>
       </div>
 
       {/* Desktop-only: on mobile these three actions are already covered by

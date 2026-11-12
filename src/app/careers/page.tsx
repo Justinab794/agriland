@@ -28,7 +28,7 @@ export default function CareersPage() {
           </div>
           <p className="max-w-md text-sm text-muted-foreground sm:text-base">
             We&apos;re not hiring yet, but we&apos;re growing. Check back here
-            for open roles at AgriLand in the future.
+            for open roles at Zupland in the future.
           </p>
         </Container>
       </main>

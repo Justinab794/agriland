@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Original AgriLand mark — a sprout rising from a plotted field, drawn as a
+ * Original Zupland mark — a sprout rising from a plotted field, drawn as a
  * single self-contained vector (no external assets, no icon font). Reads
  * cleanly at favicon size and at full header size alike.
  */
@@ -12,7 +12,7 @@ export function AgriLandMark({ className }: { className?: string }) {
       xmlns="http://www.w3.org/2000/svg"
       className={cn("size-full", className)}
       role="img"
-      aria-label="AgriLand"
+      aria-label="Zupland"
     >
       <rect width="48" height="48" rx="13" className="fill-primary" />
       <path
@@ -62,7 +62,7 @@ export function AgriLandLogo({
             wordmarkClassName,
           )}
         >
-          Agri<span className="text-primary">Land</span>
+          Zup<span className="text-primary">land</span>
         </span>
       )}
     </span>

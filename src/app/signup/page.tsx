@@ -42,7 +42,7 @@ export default async function SignupPage({
         <Container className="flex justify-center">
           <Card className="w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-xl">Create your AgriLand account</CardTitle>
+              <CardTitle className="text-xl">Create your Zupland account</CardTitle>
               <CardDescription>
                 List your land, or save properties while you search.
               </CardDescription>

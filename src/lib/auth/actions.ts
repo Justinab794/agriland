@@ -224,7 +224,7 @@ export async function requestPasswordReset(
   return {
     status: "success",
     message:
-      "If an AgriLand account exists for this email, we'll send instructions to reset your password.",
+      "If a Zupland account exists for this email, we'll send instructions to reset your password.",
   };
 }
 
@@ -317,7 +317,7 @@ export async function sendPhoneOtp(
       return {
         status: "phone-existing-account",
         message:
-          "This number is already linked to an AgriLand account. We've sent an OTP to this number to log you in.",
+          "This number is already linked to a Zupland account. We've sent an OTP to this number to log you in.",
         phone,
       };
     }

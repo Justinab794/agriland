@@ -58,7 +58,7 @@ export function UserAvatar({
         className,
       )}
     >
-      {initials(name?.trim() ? name : "AgriLand member")}
+      {initials(name?.trim() ? name : "Zupland member")}
     </span>
   );
 }

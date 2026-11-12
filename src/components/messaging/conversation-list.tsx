@@ -128,7 +128,7 @@ export function ConversationList({
     <Card>
       <CardContent className="flex flex-col gap-2">
         {items.map(({ conversation, otherDisplayName, otherAvatarUrl }) => {
-          const name = otherDisplayName ?? "AgriLand member";
+          const name = otherDisplayName ?? "Zupland member";
           const unreadCount = unreadByConversationId[conversation.id] ?? 0;
           const isUnread = unreadCount > 0;
           return (

@@ -69,7 +69,7 @@ export default async function MyListingsPage({
             </h1>
             <p className="mt-1 text-muted-foreground">
               Manage the land, agricultural products, and equipment/services you&apos;ve listed on
-              AgriLand.
+              Zupland.
             </p>
           </div>
 

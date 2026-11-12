@@ -71,7 +71,7 @@ export function EquipmentServiceCard({
         <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground/80 sm:text-xs">
           <span className="flex min-w-0 items-center gap-1">
             <Store className="size-3 shrink-0" aria-hidden="true" />
-            <span className="min-w-0 truncate">{listing.ownerName ?? "AgriLand seller"}</span>
+            <span className="min-w-0 truncate">{listing.ownerName ?? "Zupland seller"}</span>
           </span>
           {listing.locationNote && (
             <span className="flex min-w-0 shrink items-center gap-1">

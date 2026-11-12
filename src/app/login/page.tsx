@@ -47,7 +47,7 @@ export default async function LoginPage({
         <Container className="flex justify-center">
           <Card className="w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-xl">Welcome back to AgriLand</CardTitle>
+              <CardTitle className="text-xl">Welcome back to Zupland</CardTitle>
               <CardDescription>
                 Sign in to save properties and connect with landowners.
               </CardDescription>

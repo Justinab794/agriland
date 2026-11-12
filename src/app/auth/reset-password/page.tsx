@@ -37,7 +37,7 @@ export default function ResetPasswordPage() {
               </span>
               <CardTitle className="text-xl">Set a new password</CardTitle>
               <CardDescription>
-                Choose a new password for your AgriLand account.
+                Choose a new password for your Zupland account.
               </CardDescription>
             </CardHeader>
             <CardContent>
